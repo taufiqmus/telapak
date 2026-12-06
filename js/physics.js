@@ -2,22 +2,25 @@
 // Satuan meter. Meja panjang di sumbu z, net di z=0. Sisi 'h' (host/pemain) di z>0, sisi 'g' (tamu/komputer) di z<0.
 export const TL = 2.74, TW = 1.525, TY = .76, NET_TOP = TY + .1525, BR = .02, G = 9.8, BIG = 1.5, HIT = .26; // ITTF: bola 40 mm; bola dan bat digambar BIG kali ukuran asli agar mudah dilihat. HIT tetap longgar (lebih dari bilah + bola yang tergambar) karena posisi tangan dari kamera bergetar beberapa cm; HIT kecil membuat pukulan sering meleset dan melenceng
 export const EYE_Y = 1.4, EYE_Z = 2.6, LOOK_Y = .82, LOOK_Z = -.3, FOV = 65; // kamera pemain, diam; dipakai juga oleh pemetaan tangan
-export const SPIN_G = 5; // percepatan tegak tambahan per satuan spin: topspin (+1) menukik, backspin (-1) melayang
+// Aerodinamika bola 40 mm (2,7 g). Spin disimpan sebagai dua angka -1..1 relatif arah terbang: w = topspin (+) / backspin (-), ws = sidespin.
+export const DRAG = .1; // 1/m: hambatan udara kuadratik (Cd ~0,4), a = -DRAG |v| v. Bola cepat kehilangan lajunya di udara
+export const MAGNUS = .85; // 1/m per satuan spin: gaya Magnus, a = MAGNUS w (laju mendatar). Topspin menukik, backspin melayang
+export const SIDE_M = .42; // 1/m per satuan sidespin: belokan menyamping
+export const SPIN_V = 5; // m/s: laju permukaan bola per satuan spin (dipakai gesekan saat memantul)
+export const E_N = .93, MU = .15; // pantulan meja: restitusi tegak (ITTF: jatuh 30 cm memantul ~24 cm) dan koefisien gesek bola-meja
 export const SMASH_SPEED = 3.2; // m/s ayunan bat; di atas ini bola tinggi dipukul smash
-export const PROTO = 8;
-export const SIDE_G = 2.5; // m/s² belokan bola per satuan sidespin
+export const PROTO = 9;
 export const TOSS_Y = .95, TOSS_V = 2.6, SERVE_Z = 1.45; // lemparan servis: dari tinggi tangan, naik sekitar 35 cm, di belakang garis ujung
 export const EDGE = .015; // m: mendarat sedekat ini ke tepi meja = bola tepi (sah, memantul rendah) // versi protokol duel; naikkan bila isi paket berubah
 
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const other = p => p === 'h' ? 'g' : 'h';
-const grav = w => G + SPIN_G * w;
 
 export function newState() {
   return {
     hx: 0, hy: 1, hz: 1.5, hr: 0, hp: 0, gx: 0, gy: 1, gz: -1.5, gr: 0, gp: 0,
-    bx: 0, by: 1.1, bz: 1.1, vx: 0, vy: 0, vz: 0, w: 0,
+    bx: 0, by: 1.1, bz: 1.1, vx: 0, vy: 0, vz: 0, w: 0, wl: 0,
     sl: 0, sr: 0, ph: 'wait', t: 0, srv: 'h', last: null, bn: 0, pw: 'h', why: '', miss: null,
     win: 7, ts: 1, mode: 'match', paused: false, hits: 0, bounces: 0, smashes: 0, rally: 0, best: 0, dur: 0,
     nh: '', ng: '', hh: 'R', gh: 'R', hex: 0, hey: 0, gex: 0, gey: 0,
@@ -58,7 +61,7 @@ export const won = S => Math.max(S.sl, S.sr) >= S.win && Math.abs(S.sl - S.sr) >
 export function nextServe(S) {
   const tot = S.sl + S.sr, deuce = Math.min(S.sl, S.sr) >= S.win - 1;
   S.srv = S.mode === 'latihan' ? 'g' : (deuce ? tot : tot >> 1) % 2 === 0 ? 'h' : 'g'; // ganti server tiap 2 poin, tiap poin saat deuce
-  S.ph = 'serve'; S.t = S.mode === 'latihan' ? .9 : 1.5; S.last = null; S.bn = 0; S.rally = 0; S.w = 0; S.ws = 0; S.cord = false; S.shot = '';
+  S.ph = 'serve'; S.t = S.mode === 'latihan' ? .9 : 1.5; S.last = null; S.bn = 0; S.rally = 0; S.w = 0; S.wl = 0; S.ws = 0; S.cord = false; S.shot = '';
   S.toss = false; S.hold = false; S.lowToss = false; S.sv = false; S.sb = 0;
   S.bx = 0; S.by = TOSS_Y; S.bz = S.srv === 'h' ? SERVE_Z : -SERVE_Z; S.vx = S.vy = S.vz = 0; // servis dari belakang garis ujung meja
   S.near = {h: null, g: null};
@@ -94,8 +97,8 @@ export function tossDetect(H) {
   return v * 1.4; // bola lepas lebih cepat dari rata-rata gerak tangan
 }
 
-// Pukulan berbantuan: cari waktu terbang t agar bola mendarat di titik target meja lawan dan melewati net.
-// Spin dimodelkan sebagai gravitasi efektif G + SPIN_G*w, dan pemecah ini memakai nilai yang sama, jadi bola tetap mendarat di target.
+// Pukulan berbantuan: cari kecepatan awal agar bola mendarat di titik target meja lawan dan melewati net.
+// Lintasan memakai hambatan udara dan Magnus, jadi tidak ada rumus tertutup: shoot() menembak-coba dengan integrator yang sama dengan permainan.
 // Jenis pukulan sengaja: lob = bat jauh di belakang + ayun ke atas (bola tinggi dan dalam);
 // drop = sentuhan sangat pelan dengan bat dekat meja (bola pendek, backspin, memantul dua kali bila tidak dikejar).
 export function shotType(S, bat, swing, smash) {
@@ -109,21 +112,23 @@ export function shotType(S, bat, swing, smash) {
 // Servis sah: memantul dulu di meja sendiri, lalu melewati net dan memantul di meja lawan.
 // Pantulan membuat rumus tertutup rumit, jadi kandidat (titik pantul pertama x waktu terbang) disimulasikan dengan move()
 // yang sama dengan permainan, lalu dipilih yang sah dan paling dekat ke target. Deterministik.
-function serveSolve(S, side, w, ws, x2, z2) {
-  const own = side === 'h' ? 1 : -1, g = grav(w), ax = SIDE_G * ws;
+export function serveSolve(S, side, w, ws, x2, z2) {
+  const own = side === 'h' ? 1 : -1;
   let best = null;
-  for (const f of [.3, .4, .5, .6, .7, .8]) for (let t1 = .1; t1 <= .62; t1 += .04) {
+  for (let f = .2; f < .91; f += .05) for (let t1 = .06; t1 <= .79; t1 += .03) { // cepat-rendah (t1 kecil, dipukul menukik) sampai lambung pelan
     const z1 = own * f * TL / 2, x1 = S.bx + (x2 - S.bx) * .35;
-    const v = {vx: (x1 - S.bx - .5 * ax * t1 * t1) / t1, vy: (TY + BR - S.by + .5 * g * t1 * t1) / t1, vz: (z1 - S.bz) / t1};
+    const v = shoot({bx: S.bx, by: S.by, bz: S.bz, w, ws}, x1, z1, t1, 3); // ke titik pantul pertama di meja sendiri
     const B = {bx: S.bx, by: S.by, bz: S.bz, ...v, w, ws, cord: false};
-    let n = 0, land = null;
-    for (let i = 0; i < 720 && !land; i++) {
-      const ev = move(B, 1 / 240);
-      if (ev === 'net' || ev === 'cord' || B.by < TY - .1) break;
-      if (ev === 'bounce' || ev === 'edge') { if (++n === 1 ? Math.sign(B.bz) !== own : true) land = n === 1 ? 'bad' : {x: B.bx, z: B.bz}; }
+    let n = 0, land = null, top = 0;
+    for (let i = 0; i < 360 && !land; i++) {
+      const pz = B.bz, ev = move(B, 1 / 120);
+      if (ev === 'net' || ev === 'cord' || B.by < TY - .1 || (pz > 0) !== (B.bz > 0) && B.by < NET_TOP + BR + .02) break; // harus melewati net dengan jarak aman
+      if (B.by > top) top = B.by;
+      if (ev === 'bounce' || ev === 'edge') { if (++n === 1 ? Math.sign(B.bz) !== own : true) land = n === 1 ? 'bad' : {x: B.bx, z: B.bz, vy: B.vy}; }
     }
     if (!land || land === 'bad' || Math.sign(land.z) === own || Math.abs(land.x) > TW / 2 - .06 || Math.abs(land.z) > TL / 2 - .06) continue;
-    const cost = Math.abs(land.z - z2) + .5 * Math.abs(land.x - x2);
+    // dekat ke target, dan serendah mungkin: servis melambung tinggi mudah diserang (dan tidak terjangkau bila memantul di atas kepala)
+    const cost = Math.abs(land.z - z2) + .5 * Math.abs(land.x - x2) + 1.2 * Math.max(0, top - S.by - .08) + .25 * Math.max(0, land.vy - 2.2);
     if (!best || cost < best.cost) best = {cost, v};
   }
   return best && {...best.v, ws};
@@ -138,17 +143,15 @@ export function launch(S, side, bat, swing, q) {
   // e > 0: ayunan sangat keras dan arah ekstrem boleh melewati garis meja (bantuan penuh menjaga semuanya di dalam)
   const e = side === 'h' ? S.err : S.errG, wIn = S.ph === 'play' ? S.w : 0, sr = swing.s / 3;
   const depth = .45 + .7 * Math.min(sr, 1) + .5 * clamp(sr - 1.3, 0, .8 * e) - .15 * pn; // memanjang hanya untuk ayunan > 3,9 m/s
-  const zt = dir * (shot === 'smash' ? 1.15 : shot === 'lob' ? 1.05 : shot === 'drop' ? .32 : clamp(depth, .3, 1.25 + .5 * e)); // bilah menutup = lebih pendek dan datar, membuka = lebih dalam
+  const zt = dir * (shot === 'smash' ? 1.15 : shot === 'lob' ? 1.14 : shot === 'drop' ? .32 : clamp(depth, .3, 1.25 + .5 * e)); // bilah menutup = lebih pendek dan datar, membuka = lebih dalam
   const aim = .5 * bat.x + .35 * clamp(bat.r / 1.05, -1, 1) - (S.bx - bat.x) * 1.5;
   const xt = clamp(aim, -.62 - .3 * e, .62 + .3 * e);
-  const g = grav(w), ax = SIDE_G * ws;
-  let t = shot === 'smash' ? .28 : shot === 'lob' ? 1.15 : shot === 'drop' ? .7 : (S.ph === 'serve' ? .42 : .6 - .25 * s) * (1 - .3 * pn), vx, vy, vz; // servis: lintasan rendah
+  let t = shot === 'smash' ? .28 : shot === 'lob' ? 1 : shot === 'drop' ? .7 : (S.ph === 'serve' ? .42 : .6 - .25 * s) * (1 - .3 * pn), vx, vy, vz; // servis: lintasan rendah
   const z2 = dir * clamp(.5 + .65 * s - .15 * pn, .4, 1.2), sv = S.ph === 'serve' && !S.arcade && (serveSolve(S, side, w, ws, xt, z2) || serveSolve(S, side, w, ws, xt * .4, z2) || serveSolve(S, side, w, 0, 0, z2)); // sudut tak terjangkau: geser ke tengah, lalu buang sidespin
   if (sv) ({vx, vy, vz} = sv);
-  else for (; t <= 2.6; t += .05) {
-    vx = (xt - S.bx - .5 * ax * t * t) / t; vz = (zt - S.bz) / t; vy = (TY + BR - S.by + .5 * g * t * t) / t;
-    const tn = -S.bz / vz;
-    if (tn > 0 && S.by + vy * tn - .5 * g * tn * tn > NET_TOP + BR + .04) break;
+  else for (const B0 = {bx: S.bx, by: S.by, bz: S.bz, w, ws}; t <= 2.6; t += .05) { // waktu terbang dinaikkan sampai lintasannya melewati net
+    const v = shoot(B0, xt, zt, t); ({vx, vy, vz} = v);
+    if (v.net > NET_TOP + BR + .04) break;
   }
   // Galat pukulan: ditentukan kualitas kontak dan spin yang datang, bukan acak, jadi bisa dipelajari dan sama di kedua laptop duel.
   // Bola di bawah tengah bat (bat menutup bola) = rendah, ke net. Bola di atas = melambung, panjang. Di samping = melebar.
@@ -161,17 +164,17 @@ export function launch(S, side, bat, swing, q) {
     const sweet = .5 * HIT, off = v => Math.sign(v) * Math.max(0, Math.abs(v) - sweet) / (HIT - sweet); // 0 di sweet spot, +-1 di tepi bat
     const ox = clamp(off(q.dx), -1, 1), oy = clamp(off(q.dy), -1, 1), pw = .7 + .3 * Math.min(sr, 1.5);
     const cnt = .8 * pn - .8 * clamp((swing.vy || 0) / 2.5, -1, 1); // + melawan topspin, - melawan backspin
-    const mis = Math.sign(wIn) * Math.max(0, Math.abs(wIn) - .3 - Math.max(0, Math.sign(wIn) * cnt)); // sisa spin yang tidak dilawan; spin ringan teredam pukulan biasa
-    let dvy = 1.3 * oy * pw + 1.2 * mis, kz = 1 + .12 * oy * pw + .1 * mis;
+    const mis = Math.sign(wIn) * Math.max(0, Math.abs(wIn) - (wIn > 0 ? .6 : .25) - Math.max(0, Math.sign(wIn) * cnt)); // sisa spin yang tidak dilawan. Gesekan meja menambah topspin dan mengurangi backspin, jadi ambang topspin lebih tinggi
+    let dvy = 1.3 * oy * pw + 2.6 * mis, kz = 1 + .12 * oy * pw + .25 * mis;
     const hard = swing.s >= SMASH_SPEED + 1 && !smash; // ayunan keras sekali pada bola yang tidak tinggi
     if (hard) { dvy += pn > .2 || pn < -.2 ? -.9 * pn : 0; kz += .06 + (pn < -.2 ? -.1 * pn : 0); }
     vy += e * dvy; vz *= 1 + e * (kz - 1); vx += e * 2.6 * ox * pw * ps;
-    const parts = [[Math.abs(1.3 * oy * pw), oy < 0 ? 'atas' : 'bawah'], [Math.abs(1.5 * ox * pw), 'samping'], [Math.abs(1.2 * mis), mis > 0 ? 'topspin' : 'backspin'], [hard ? .9 : 0, 'keras']];
+    const parts = [[Math.abs(1.3 * oy * pw), oy < 0 ? 'atas' : 'bawah'], [Math.abs(1.5 * ox * pw), 'samping'], [Math.abs(2.6 * mis), mis > 0 ? 'topspin' : 'backspin'], [hard ? .9 : 0, 'keras']];
     const big = parts.reduce((a, b) => b[0] > a[0] ? b : a, [.25, cause]);
     cause = big[1];
   }
   S.cause = cause;
-  S.vx = vx; S.vy = vy; S.vz = vz; S.w = w; S.ws = sv ? sv.ws : ws; S.tx = xt; S.tz = sv ? z2 : zt; S.shot = shot;
+  S.vx = vx; S.vy = vy; S.vz = vz; S.w = S.wl = w; S.ws = sv ? sv.ws : ws; S.tx = xt; S.tz = sv ? z2 : zt; S.shot = shot;
   return smash;
 }
 
@@ -230,24 +233,69 @@ function letServe(S) {
   S.ph = 'point'; S.t = 1; S.vx = S.vy = S.vz = 0;
 }
 
+// Percepatan bola di udara: gravitasi, hambatan udara, Magnus (topspin/backspin dan sidespin). Hasil di A.
+const A = {x: 0, y: 0, z: 0};
+function accel(B, vx, vy, vz) {
+  const vh = Math.hypot(vx, vz), k = DRAG * Math.hypot(vh, vy), m = MAGNUS * B.w, sd = SIDE_M * (B.ws || 0), ih = vh > 1e-6 ? 1 / vh : 0;
+  A.x = -k * vx + m * vy * vx * ih + sd * Math.abs(vz); // sidespin: membelok ke +x untuk ws > 0, apa pun arah terbangnya
+  A.y = -G - k * vy - m * vh;
+  A.z = -k * vz + m * vy * vz * ih - sd * Math.sign(vz) * vx;
+}
+// Satu langkah terbang bebas (titik tengah, orde dua: hasil hampir tidak bergantung pada FPS).
+function adv(B, dt) {
+  accel(B, B.vx, B.vy, B.vz);
+  const hx = B.vx + A.x * dt / 2, hy = B.vy + A.y * dt / 2, hz = B.vz + A.z * dt / 2;
+  accel(B, hx, hy, hz);
+  B.vx += A.x * dt; B.vy += A.y * dt; B.vz += A.z * dt;
+  B.bx += hx * dt; B.by += hy * dt; B.bz += hz * dt;
+}
+// Tembak-coba: kecepatan awal dari B0 {bx, by, bz, w, ws} supaya bola tiba di (xt, tinggi meja, zt) setelah t detik.
+// Mulai dari rumus tanpa udara, lalu dikoreksi dengan selisih titik dan waktu jatuh hasil simulasi. net = tinggi bola saat melintasi net.
+const P = {bx: 0, by: 0, bz: 0, vx: 0, vy: 0, vz: 0, w: 0, ws: 0};
+export function shoot(B0, xt, zt, t, iters = 8) {
+  const yt = TY + BR, H = 1 / 120;
+  let vx = (xt - B0.bx) / t, vz = (zt - B0.bz) / t, vy = (yt - B0.by + .5 * G * t * t) / t, net = -9;
+  for (let it = 0; it < iters; it++) {
+    P.bx = B0.bx; P.by = B0.by; P.bz = B0.bz; P.vx = vx; P.vy = vy; P.vz = vz; P.w = B0.w; P.ws = B0.ws || 0;
+    let tl = 0; net = -9; // belum melintasi net
+    for (let i = 0; i < 400; i++) {
+      const py = P.by, pz = P.bz, px = P.bx; adv(P, H);
+      if ((pz > 0) !== (P.bz > 0)) net = py + (P.by - py) * (pz / (pz - P.bz));
+      if (P.vy < 0 && P.by <= yt) { const f = (py - yt) / (py - P.by || 1e-9); P.bx = px + (P.bx - px) * f; P.bz = pz + (P.bz - pz) * f; tl = (i + f) * H; break; }
+    }
+    if (!tl) break; // tidak jatuh dalam 3,3 s: pakai tebakan terakhir
+    const ex = xt - P.bx, ez = zt - P.bz, et = t - tl;
+    if (Math.abs(ex) < .004 && Math.abs(ez) < .004 && Math.abs(et) < .004 || it === iters - 1) break; // hasil selalu kecepatan yang sudah disimulasikan
+    vx += ex / tl; vz += ez / tl; vy += .5 * G * et;
+  }
+  return {vx, vy, vz, net};
+}
+
+// Pantulan di meja: restitusi tegak + gesekan yang menghubungkan laju mendatar dengan spin (bola berongga, I = 2/3 m r²).
+// Titik sentuh bola bergerak (laju mendatar - laju permukaan spin). Gesekan mengeremnya: bola datar kehilangan laju dan mendapat topspin,
+// topspin berat melesat rendah, backspin tertahan dan memantul lebih tegak. Tepi meja: hampir tidak memantul.
 function bounce(B, edge) {
-  B.by = TY + BR; B.vy = -B.vy * (edge ? .2 : .88 * (1 - .12 * B.w)); // topspin: pantulan rendah dan melesat; tepi meja: hampir tidak memantul
-  B.vx = B.vx * .98 + .6 * (B.ws || 0); B.vz *= (edge ? 1.05 : .98) * (1 + .12 * B.w); B.w *= .5; B.ws = (B.ws || 0) * .5; // sidespin menendang ke samping
+  const vn = -B.vy, vh = Math.hypot(B.vx, B.vz), e = clamp(E_N - .025 * (vn - 2.5), .78, E_N); // bola yang jatuh keras (lob) melesak lebih dalam dan memantul relatif lebih rendah
+  B.by = TY + BR; B.vy = vn * (edge ? .2 : e);
+  if (vh > 1e-6) {
+    const slip = vh - SPIN_V * B.w, j = clamp(slip / 2.5, -MU * (1 + e) * vn, MU * (1 + e) * vn), k = (vh - j) / vh * (edge ? 1.05 : 1);
+    B.vx *= k; B.vz *= k; B.w = clamp(B.w + 1.5 * j / SPIN_V, -1.2, 1.2);
+  }
+  B.vx += .35 * (B.ws || 0); B.ws = (B.ws || 0) * .6; // sidespin (sumbu miring) menendang sedikit ke samping
 }
 const onTable = B => B.vy < 0 && B.by <= TY + BR && B.by > TY - .05 && Math.abs(B.bx) <= TW / 2 && Math.abs(B.bz) <= TL / 2;
 
 // Satu langkah gerak bola, dipakai simulasi (sub) dan prediksi tamu (fly) supaya keduanya sama persis.
 // Hasil: 'net' (masuk jaring) | 'cord' (menyerempet pita net, lanjut lebih pelan) | 'bounce' | 'edge' (tepi meja) | ''
-function move(B, dt) {
+export function move(B, dt) {
   const pz = B.bz;
-  B.vy -= grav(B.w) * dt; B.vx += SIDE_G * (B.ws || 0) * dt;
-  B.bx += B.vx * dt; B.by += B.vy * dt; B.bz += B.vz * dt;
+  adv(B, dt);
   if ((pz > 0) !== (B.bz > 0) && Math.abs(B.bx) < TW / 2 + .15) {
     const h = B.by - NET_TOP;
     if (h < -.3 * BR || B.cord) return 'net'; // sentuhan net kedua: bola jatuh di jaring
     if (h < BR) { // pita net: serempetan tipis = lanjut pelan, serempetan tebal = memantul balik ke sisi pemukul
       const f = (h + .3 * BR) / (1.3 * BR);
-      B.vz *= -.25 + .95 * f; B.vx *= .7; B.vy = Math.abs(B.vy) * .2 + .5 + .6 * (1 - f);
+      B.vz *= -.25 + .95 * f; B.vx *= .7; B.vy = Math.abs(B.vy) * .2 + .5 + .6 * (1 - f); B.w *= .3;
       B.cord = true; return 'cord';
     }
   }
