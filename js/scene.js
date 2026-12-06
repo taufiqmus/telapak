@@ -483,7 +483,8 @@ export function createScene(cv) {
         muka(s, hs, tbT, clamp(lerp(.2, .12, tbT) + tutup + gaya[3], -1.1, 1.1), lerp(.55, -.35, tbT) + gaya[4], P.bn);
         if (T) {
           T.G.pose({s, hs, pusat: m.position, bn: P.bn, jarak: GENGGAM - .072 + .072 * SKALA_TP, geser: .4 * roll * s * hs * P.bn.z, bh: bh[k], balik: tbT, ayun: fs, e, look: P.look,
-            play: D.ph === 'play', dt: pdt, bola: servis ? {pos: P.bola.set(D.bx, by, D.bz), r: BR * BIG, pegang, lempar: !pegang} : null, emo: eo});
+            play: D.ph === 'play', dt: pdt, bola: servis ? {pos: P.bola.set(D.bx, by, D.bz), r: BR * BIG, pegang, lempar: !pegang} : null, emo: eo,
+            jangkar: eo.wBat > 0 && F.anim && F.anim[k] ? {x: M.jx, z: M.jz, w: eo.wBat} : null});
           bayangKaki[k].position.set(T.G.st.x, .012, T.G.st.z);
         }
         arahBat(T && T.G.bu[hn], P.bn, QB[k].tp);

@@ -343,6 +343,8 @@ export class Gerak {
     // 1. badan mengejar titik di belakang bat (pegas teredam kritis = langkah dengan sedikit lambat, seperti footwork)
     const tg0 = I.tegak || 0; // berdiri tegak: tangan pemukul menggantung dekat badan
     let tx = hand.x - s * hs * ((I.bh ? -.12 : .42 - .2 * tg0) + .05 * ay * sisiAyun) * u, tz = s * clamp(s * hand.z + ((I.bh ? .3 : .24 - .16 * tg0) - .05 * ay) * u, TL / 2 + .3, TL / 2 + 1.4); // forehand: tangan di samping-depan badan; backhand: di depan perut
+    const J = I.jangkar; // ekspresi dengan bat: badan tetap di tempatnya, bat yang menyesuaikan (lihat langkah 3)
+    if (J && J.w > 0) { tx += (J.x - tx) * J.w; tz += (J.z - tz) * J.w; }
     if (I.bola && I.bola.pegang) { tx += (I.bola.pos.x + s * hs * .16 - tx) * .6; tz = s * clamp(s * I.bola.pos.z + .44 * u, TL / 2 + .25, TL / 2 + 1.4); } // servis: badan mendekat ke bola di tangan bebas
     const w = 10;
     st.vx += (w * w * (tx - st.x) - 2 * w * st.vx) * dt; st.vz += (w * w * (tz - st.z) - 2 * w * st.vz) * dt;
@@ -382,7 +384,14 @@ export class Gerak {
     this.siapRaih(hn, Th, Qd); this._psi(this.ls[hn].psi + Th.geser); // pergelangan menurut putaran bilah frame lalu
     const sh = R.pangkal(Sh.b.la1), W = L.W;
     const dx = W.x - sh.x, dy = W.y - sh.y, dz = W.z - sh.z, hz = Math.hypot(dx, dz) || 1e-6, max = (Sh.la + Sh.lb) * .9;
-    if (Math.hypot(hz, dy) > max) {
+    const jauh = Math.hypot(hz, dy);
+    if (jauh > max && J && J.w > .01) {
+      // badan dijangkar (selebrasi dengan bat): sasaran bat ditarik ke dalam jangkauan, bukan badan yang dipindah.
+      // I.pusat adalah posisi bat yang digambar, jadi bat tetap di genggaman dan badan tidak bergeser sedikit demi sedikit
+      const k = (jauh - max) / jauh;
+      hand.x -= dx * k; hand.y -= dy * k; hand.z -= dz * k; Th.C.copy(hand);
+      this.siapRaih(hn, Th, Qd); this._psi(this.ls[hn].psi + Th.geser);
+    } else if (jauh > max) {
       const m = hz - Math.sqrt(Math.max(0, max * max - dy * dy));
       st.x += dx / hz * m; st.z += dz / hz * m; tubuh(); this.bahu(hn, 0);
     }
@@ -401,7 +410,7 @@ export class Gerak {
     st.tinju += ((!I.emo && st.pump > .3 ? 1 : 0) - st.tinju) * ease(dt, 10);
     st.pg += ((pegang ? 1 : 0) - st.pg) * ease(dt, pegang ? 14 : 9);
     // posisi istirahat: siku menggantung di samping badan, lengan bawah ke depan, tangan setinggi pinggang; ikut putaran badan dan mengimbangi ayunan
-    Wb.set(hs * (.27 - .08 * st.pump) * u, -(.27 - .5 * st.pump + .05 * ay * sisiAyun) * u, (.2 + .02 * st.pump - .08 * ay * sisiAyun) * u).applyQuaternion(rotY(base + st.yaw * .6, _q)).add(R.X[tb[4]]);
+    Wb.set(hs * (.27 - .06 * tg - .08 * st.pump) * u, -(.27 + .25 * tg - .5 * st.pump + .05 * ay * sisiAyun) * u, (.2 - .16 * tg + .02 * st.pump - .08 * ay * sisiAyun) * u).applyQuaternion(rotY(base + st.yaw * .6, _q)).add(R.X[tb[4]]);
     if (E.wB > 0) Wb.lerp(_b.set(hs * E.B[0] * u, E.B[1] * u, E.B[2] * u).applyQuaternion(rotY(base + (st.yaw + E.yaw) * .8, _q)).add(R.X[tb[4]]), E.wB); // ekspresi: kepalan, tangan di kepala, dan lain-lain
     if (pegang) { st.bx = B.pos.x; st.by = B.pos.y; st.bz = B.pos.z; st.angkat = 0; }
     else if (B && B.lempar && st.angkat !== undefined) { // ikut naik sebentar setelah melepas bola, lalu turun

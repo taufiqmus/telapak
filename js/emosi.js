@@ -44,7 +44,7 @@ export const EMOSI = {
   }},
   angkat: {d: 1.9, fp: 1, besar: 1, f(t, o) { // lengan lurus ke atas, kepalan di udara, kepala mendongak
     const k = sel(t, 1.9, .22, .45);
-    o.wB = k; B(o, .16, .58, .02); o.bentuk = 'kepal'; o.pr = 0; o.siku = SIKU_LUAR; o.pump = .7 * k; o.pitch = .28 * k; o.lean = -.1 * k; o.hip = .03 * k; o.rahang = .45 * k; o.sipit = .4 * k;
+    o.wB = k; B(o, .22, .56, .1); o.bentuk = 'kepal'; o.pr = 0; o.siku = SIKU_LUAR; o.pump = .7 * k; o.pitch = .28 * k; o.lean = -.1 * k; o.hip = .03 * k; o.rahang = .45 * k; o.sipit = .4 * k;
   }},
   raung: {d: 1.7, fp: 1, besar: 1, f(t, o) { // dua tangan mengepal di samping pinggul, dada membusung, meraung ke atas
     const k = sel(t, 1.7, .14, .45), g = Math.sin(t * 22) * .012 * k;
@@ -54,7 +54,7 @@ export const EMOSI = {
   lompat: {d: 1.5, fp: 1, besar: 1, f(t, o) { // jongkok sedikit lalu melompat dengan kepalan ke atas
     const k = sel(t, 1.5, .1, .35), u = clamp((t - .22) / .5), di = u > 0 && u < 1;
     o.lompat = di ? .9 * u * (1 - u) : 0; o.hip = -.05 * (naik(t, 0, .2) * (1 - naik(t, .2, .3)) + naik(t, .72, .8) * (1 - naik(t, .8, 1.05)));
-    o.wB = k; B(o, .17, -.1 + .66 * naik(t, .15, .4), .05); o.bentuk = 'kepal'; o.siku = SIKU_LUAR; o.pump = .8 * k; o.pitch = .2 * k; o.rahang = .7 * k; o.sipit = .5 * k; o.lean = -.08 * k;
+    o.wB = k; B(o, .24, -.1 + .64 * naik(t, .15, .4), .1 + .04 * naik(t, .15, .4)); o.bentuk = 'kepal'; o.siku = SIKU_LUAR; o.pump = .8 * k; o.pitch = .2 * k; o.rahang = .7 * k; o.sipit = .5 * k; o.lean = -.08 * k;
   }},
   angguk: {d: 1.2, f(t, o) { // tenang: anggukan kecil, kepalan sekilas di pinggang
     const k = sel(t, 1.2, .15, .3);
@@ -93,7 +93,7 @@ export const EMOSI = {
   // ---------- pertandingan usai ----------
   juara: {d: 2.6, fp: 1, besar: 1, f(t, o) { // dua lengan terangkat membentuk V, bat diacungkan, melonjak kecil
     const k = sel(t, 2.6, .25, .5), l = Math.max(0, Math.sin((t - .3) * 6.5)) * (1 - naik(t, 1.5, 2));
-    o.wB = k; B(o, .3, .56, .0); o.bentuk = 'kepal'; o.siku = SIKU_LUAR; o.wBat = k; Bat(o, .46, 2.0, .2);
+    o.wB = k; B(o, .3, .54, .08); o.bentuk = 'kepal'; o.siku = SIKU_LUAR; o.wBat = k; Bat(o, .46, 2.0, .2);
     o.lompat = .07 * l * k; o.pump = k; o.lean = -.14 * k; o.pitch = .3 * k; o.rahang = .8 * k; o.sipit = .6 * k;
   }},
   tunduk: {d: 2.8, f(t, o) { // kalah: badan membungkuk, kepala jatuh, lengan lunglai
@@ -103,7 +103,7 @@ export const EMOSI = {
   // ---------- upacara podium (diulang terus selama upacara; tangan pemukul diatur scene.js) ----------
   piala: {d: 3.2, upacara: 1, ulang: 1, f(t, o) { // juara: tangan pemukul mengangkat piala, kepalan tangan bebas di udara, bersorak, melonjak kecil. Berkala, tanpa selubung
     const w = 2 * PI / 3.2, l = Math.max(0, Math.sin(4 * w * t));
-    o.wB = 1; B(o, .2, .54 + .04 * Math.sin(2 * w * t), .05); o.bentuk = 'kepal'; o.pr = 0; o.siku = SIKU_LUAR;
+    o.wB = 1; B(o, .24, .52 + .04 * Math.sin(2 * w * t), .1); o.bentuk = 'kepal'; o.pr = 0; o.siku = SIKU_LUAR;
     o.pump = 1; o.pitch = .2 + .06 * Math.sin(w * t); o.lean = -.1; o.rahang = .45 + .3 * Math.max(0, Math.sin(3 * w * t)); o.sipit = .45; o.lompat = .035 * l * l; o.toleh = .25 * Math.sin(w * t);
   }},
   lambai: {d: 2.6, upacara: 1, f(t, o) { // perak dan perunggu: melambai ke penonton dengan telapak terbuka, tersenyum
