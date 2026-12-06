@@ -12,40 +12,60 @@
 import {clamp, fly, backhand, TY, NET_TOP, EYE_Y, EYE_Z} from './physics.js';
 
 // Lawan karier, urut dari yang paling mudah. tokoh = badan di assets/tokoh yang dipakai (bawaan: id), seragam = warna kaus, celana, dan pengali warna kulit/rambut;
-// kuat = peringkat untuk mensimulasikan pertandingan antarlawan di bagan kejuaraan; arah = kecenderungan spin (-1 selalu backspin .. 1 selalu topspin);
-// sifat = watak untuk ekspresi: heboh (seberapa besar selebrasinya), sabar (seberapa tenang saat kehilangan poin).
+// kuat = peringkat untuk mensimulasikan pertandingan antarlawan (bagan, liga); arah = kecenderungan spin (-1 selalu backspin .. 1 selalu topspin);
+// sifat = watak untuk ekspresi: heboh (seberapa besar selebrasinya), sabar (seberapa tenang saat kehilangan poin); negara = kode tiga huruf.
+// Nama tampilan, gaya, dan kelemahan ada di i18n.js (teks per bahasa); 'nama' di sini nama bawaan.
 export const LAWAN = [
-  {id: 'rina', nama: 'Rina', gaya: 'Si tembok: sabar dan rapi, tapi lambat ke samping', kelemahan: 'Arahkan bola ke sudut bergantian', kuat: 1, sifat: {heboh: .3, sabar: .9},
+  {id: 'rina', nama: 'Rina', negara: 'IDN', kuat: 1, sifat: {heboh: .3, sabar: .9},
     mv: 3, acc: 11, react: .2, noise: .042, read: .85, bh: 1.1, risk: .4, power: [.8, 1.6], spin: .2, smash: 0, lob: .2, drop: 0, press: .5},
-  {id: 'pakrt', nama: 'Pak RT', tokoh: 'juara', seragam: {kaus: 0x7c4a1e, celana: 0x1c1917, rambut: 0xb9b9b9}, gaya: 'Si pelambung: bola tinggi dan pelan', kelemahan: 'Bola lambungnya enak di-smash', kuat: 2, sifat: {heboh: .5, sabar: .8},
+  {id: 'pakrt', nama: 'The Chairman', negara: 'IDN', tokoh: 'juara', seragam: {kaus: 0x7c4a1e, celana: 0x1c1917, rambut: 0xb9b9b9}, kuat: 2, sifat: {heboh: .5, sabar: .8},
     mv: 2.8, acc: 10.5, react: .19, noise: .04, read: .6, bh: 1.3, risk: .4, power: [.9, 1.9], spin: .25, smash: 0, lob: .5, drop: 0, press: .7},
-  {id: 'tono', nama: 'Tono', tokoh: 'tamu', seragam: {kaus: 0x0d9488, celana: 0x111827}, gaya: 'Si pemukul keras: asal kencang', kelemahan: 'Sabar saja, ia sering memukul keluar', kuat: 3, sifat: {heboh: 1, sabar: .2},
+  {id: 'tono', nama: 'Tono', negara: 'IDN', tokoh: 'tamu', seragam: {kaus: 0x0d9488, celana: 0x111827}, kuat: 3, sifat: {heboh: 1, sabar: .2},
     mv: 2.1, acc: 7.5, react: .24, noise: .088, read: .2, bh: 1.5, risk: 1, power: [1.5, 3.1], spin: .3, smash: .5, lob: 0, drop: 0, press: 1.2},
-  {id: 'bayu', nama: 'Bayu', gaya: 'Si pemutar: topspin dan backspin berat', kelemahan: 'Backhand-nya lemah', kuat: 4, sifat: {heboh: .5, sabar: .5},
+  {id: 'bayu', nama: 'Bayu', negara: 'IDN', kuat: 4, sifat: {heboh: .5, sabar: .5},
     mv: 3, acc: 11.5, react: .17, noise: .05, read: .7, bh: 1.9, risk: .5, power: [.9, 2], spin: .95, smash: .1, lob: 0, drop: .1, press: 1},
-  {id: 'dimas', nama: 'Dimas', gaya: 'Si cepat: menjangkau semua bola', kelemahan: 'Sering salah membaca spin', kuat: 4.5, sifat: {heboh: .8, sabar: .5},
+  {id: 'dimas', nama: 'Dimas', negara: 'IDN', kuat: 4.5, sifat: {heboh: .8, sabar: .5},
     mv: 3, acc: 11, react: .17, noise: .042, read: .35, bh: 1.1, risk: .4, power: [1, 2.6], spin: .5, smash: .3, lob: .05, drop: .05, press: 1},
-  {id: 'wulan', nama: 'Wulan', tokoh: 'rina', seragam: {kaus: 0x7c3aed, celana: 0x0f172a, rambut: 0xc9a27a}, gaya: 'Si pemotong: backspin terus, bolanya berat', kelemahan: 'Angkat bola dengan ayunan ke atas, jangan dipukul datar', kuat: 5.5, sifat: {heboh: .3, sabar: .7},
+  {id: 'wulan', nama: 'Wulan', negara: 'IDN', tokoh: 'rina', seragam: {kaus: 0x7c3aed, celana: 0x0f172a, rambut: 0xc9a27a}, kuat: 5.5, sifat: {heboh: .3, sabar: .7},
     mv: 3.1, acc: 11.5, react: .17, noise: .04, read: .8, bh: 1.15, risk: .45, power: [.9, 1.9], spin: .9, arah: -.9, smash: .1, lob: .05, drop: .15, press: .8},
-  {id: 'juara', nama: 'Pak Juara', gaya: 'Juara kampung: semua bisa', kelemahan: 'Goyah di reli panjang dan poin penentu', kuat: 6.5, sifat: {heboh: .6, sabar: .6},
+  {id: 'juara', nama: 'Old Champ', negara: 'IDN', kuat: 6.5, sifat: {heboh: .6, sabar: .6},
     mv: 3.2, acc: 12, react: .16, noise: .038, read: .85, bh: 1.15, risk: .5, power: [1.2, 2.8], spin: .7, smash: .4, lob: .05, drop: .1, press: 1.4},
-  {id: 'sari', nama: 'Sari', gaya: 'Si penyerang: keras dan mepet garis', kelemahan: 'Sering memaksa, bola bisa keluar', kuat: 7.5, sifat: {heboh: .9, sabar: .3},
+  {id: 'sari', nama: 'Sari', negara: 'IDN', kuat: 7.5, sifat: {heboh: .9, sabar: .3},
     mv: 2, acc: 7.5, react: .22, noise: .048, read: .6, bh: 1.2, risk: 1, power: [1.4, 3.4], spin: .4, smash: .6, lob: 0, drop: 0, press: 1.3},
-  {id: 'agus', nama: 'Agus', tokoh: 'cepat', seragam: {kaus: 0x2563eb, celana: 0xf1f5f9}, gaya: 'Si licik: bola pendek di dekat net, lalu dorong jauh', kelemahan: 'Maju ke depan meja, ia jarang memukul keras', kuat: 8, sifat: {heboh: .4, sabar: .6},
+  {id: 'agus', nama: 'Agus', negara: 'IDN', tokoh: 'cepat', seragam: {kaus: 0x2563eb, celana: 0xf1f5f9}, kuat: 8, sifat: {heboh: .4, sabar: .6},
     mv: 3.3, acc: 12.5, react: .15, noise: .035, read: .8, bh: 1.2, risk: .7, power: [1.1, 2.6], spin: .6, smash: .45, lob: .05, drop: .5, press: 1},
-  {id: 'yoga', nama: 'Yoga', tokoh: 'bayu', seragam: {kaus: 0x111827, celana: 0xb91c1c, kulit: 0xe9d3c2}, gaya: 'Juara kota: topspin kencang tanpa henti', kelemahan: 'Tutup bat sedikit dan arahkan ke backhand-nya', kuat: 9, sifat: {heboh: .7, sabar: .5},
+  {id: 'yoga', nama: 'Yoga', negara: 'IDN', tokoh: 'bayu', seragam: {kaus: 0x111827, celana: 0xb91c1c, kulit: 0xe9d3c2}, kuat: 9, sifat: {heboh: .7, sabar: .5},
     mv: 3.2, acc: 12, react: .16, noise: .045, read: .8, bh: 1.35, risk: .6, power: [1.3, 2.8], spin: .75, arah: .7, smash: .4, lob: 0, drop: .05, press: 1.1},
-  {id: 'mega', nama: 'Mega', tokoh: 'sari', seragam: {kaus: 0xf8fafc, celana: 0xb91c1c, rambut: 0x8a8a8a}, gaya: 'Si kilat: refleksnya paling cepat', kelemahan: 'Tegang di poin penentu, tahan reli sampai ia salah', kuat: 10, sifat: {heboh: .8, sabar: .3},
+  {id: 'mega', nama: 'Mega', negara: 'IDN', tokoh: 'sari', seragam: {kaus: 0xf8fafc, celana: 0xb91c1c, rambut: 0x8a8a8a}, kuat: 10, sifat: {heboh: .8, sabar: .3},
     mv: 3.5, acc: 13.5, react: .11, noise: .033, read: .8, bh: 1.05, risk: .55, power: [1.2, 2.9], spin: .5, smash: .45, lob: 0, drop: .1, press: 1.7},
-  {id: 'bima', nama: 'Bima', tokoh: 'dimas', seragam: {kaus: 0x0a0a0a, celana: 0x0a0a0a, kulit: 0xdcc3ae}, gaya: 'Juara nasional: cepat, keras, dan jarang salah', kelemahan: 'Hampir tak ada. Variasikan spin dan tunggu ia memaksa', kuat: 11.5, sifat: {heboh: .5, sabar: .8},
-    mv: 3.5, acc: 13, react: .14, noise: .034, read: .9, bh: 1.1, risk: .6, power: [1.3, 3.1], spin: .8, smash: .6, lob: .05, drop: .1, press: .9}
+  {id: 'bima', nama: 'Bima', negara: 'IDN', tokoh: 'dimas', seragam: {kaus: 0x0a0a0a, celana: 0x0a0a0a, kulit: 0xdcc3ae}, kuat: 11.5, sifat: {heboh: .5, sabar: .8},
+    mv: 3.5, acc: 13, react: .14, noise: .034, read: .9, bh: 1.1, risk: .6, power: [1.3, 3.1], spin: .8, smash: .6, lob: .05, drop: .1, press: .9},
+  // ---------- panggung internasional ----------
+  {id: 'arjun', nama: 'Arjun', negara: 'IND', tokoh: 'mesin', seragam: {kaus: 0xf97316, celana: 0x1e3a8a, kulit: 0xc99a74}, kuat: 12, sifat: {heboh: .4, sabar: .9},
+    mv: 3.4, acc: 13, react: .12, noise: .03, read: .92, bh: 1.05, risk: .55, power: [1.4, 3.1], spin: 1, arah: -1, smash: .35, lob: .15, drop: .2, press: .8},
+  {id: 'kenji', nama: 'Kenji', negara: 'JPN', tokoh: 'cepat', seragam: {kaus: 0xf8fafc, celana: 0x1e3a8a}, kuat: 12.5, sifat: {heboh: .5, sabar: .7},
+    mv: 3.6, acc: 14, react: .115, noise: .033, read: .9, bh: 1, risk: .65, power: [1.4, 3.1], spin: .45, smash: .5, lob: 0, drop: .05, press: 1.1},
+  {id: 'ana', nama: 'Ana', negara: 'BRA', tokoh: 'rina', seragam: {kaus: 0xfacc15, celana: 0x15803d, kulit: 0xd8ab85, rambut: 0x9a6a46}, kuat: 13, sifat: {heboh: 1, sabar: .4},
+    mv: 3.5, acc: 13.5, react: .12, noise: .03, read: .85, bh: 1.1, risk: .8, power: [1.1, 3], spin: .7, smash: .45, lob: .05, drop: .45, press: 1.2},
+  {id: 'kofi', nama: 'Kofi', negara: 'GHA', tokoh: 'bayu', seragam: {kaus: 0x16a34a, celana: 0x111827}, kuat: 13.5, sifat: {heboh: .9, sabar: .3},
+    mv: 3.3, acc: 12.5, react: .12, noise: .034, read: .8, bh: 1.15, risk: .95, power: [1.5, 3.3], spin: .5, smash: .6, lob: 0, drop: 0, press: 1.3},
+  {id: 'jiho', nama: 'Ji-ho', negara: 'KOR', tokoh: 'dimas', seragam: {kaus: 0x1e40af, celana: 0xf8fafc}, kuat: 14, sifat: {heboh: .7, sabar: .5},
+    mv: 3.6, acc: 14, react: .11, noise: .032, read: .88, bh: 1.35, risk: .7, power: [1.4, 3.2], spin: .75, arah: .6, smash: .55, lob: 0, drop: .05, press: 1},
+  {id: 'lucas', nama: 'Lucas', negara: 'PHI', tokoh: 'tamu', seragam: {kaus: 0x0ea5e9, celana: 0x111827}, kuat: 14.5, sifat: {heboh: .3, sabar: .9},
+    mv: 3.5, acc: 13.5, react: .11, noise: .028, read: .95, bh: 1.05, risk: .6, power: [1.4, 3.3], spin: .85, smash: .55, lob: .05, drop: .2, press: .8},
+  {id: 'nadia', nama: 'Nadia', negara: 'MAS', tokoh: 'sari', seragam: {kaus: 0x9333ea, celana: 0x111827, rambut: 0x5a4234}, kuat: 15, sifat: {heboh: .6, sabar: .6},
+    mv: 3.7, acc: 14.5, react: .1, noise: .031, read: .9, bh: 1, risk: .65, power: [1.3, 3.1], spin: .75, arah: .6, smash: .5, lob: 0, drop: .1, press: 1},
+  {id: 'meilin', nama: 'Mei Lin', negara: 'CHN', tokoh: 'rina', seragam: {kaus: 0xdc2626, celana: 0xfacc15}, kuat: 16, sifat: {heboh: .5, sabar: .8},
+    mv: 3.8, acc: 15, react: .09, noise: .027, read: .95, bh: 1, risk: .65, power: [1.5, 3.5], spin: .85, smash: .6, lob: 0, drop: .1, press: .9},
+  {id: 'tan', nama: 'Master Tan', negara: 'SGP', tokoh: 'juara', seragam: {kaus: 0x0a0a0a, celana: 0x0a0a0a, rambut: 0xdedede}, kuat: 17, sifat: {heboh: .3, sabar: 1},
+    mv: 3.6, acc: 14, react: .08, noise: .024, read: 1, bh: 1, risk: .6, power: [1.4, 3.4], spin: .95, smash: .6, lob: .05, drop: .2, press: .6}
 ];
 export const lawan = id => LAWAN.find(o => o.id === id);
 // Tanding cepat: level dari menu (Mudah 1.2, Sedang 2.2, Sulit 4).
-export const quick = lvl => ({id: 'cepat', nama: 'Komputer', kelemahan: '', mv: 2.6 + .2 * lvl, acc: 10 + .5 * lvl, react: .22 - .015 * lvl,
+export const quick = lvl => ({id: 'cepat', nama: 'Computer', mv: 2.6 + .2 * lvl, acc: 10 + .5 * lvl, react: .22 - .015 * lvl,
   noise: .05 - .0045 * lvl, read: .2 + .15 * lvl, bh: 1.3, risk: .15 + .12 * lvl, power: [.8, 1.3 + .4 * lvl], spin: .4,
   smash: lvl > 3 ? .3 : .1, lob: .05, drop: .05, press: 1});
-export const MESIN = {id: 'mesin', nama: 'Mesin bola', mv: 0, acc: 0, react: 0, noise: 0, read: 0, bh: 1, risk: 0, power: [.6, 2.4], spin: .6, smash: 0, lob: 0, drop: 0, press: 0};
+export const MESIN = {id: 'mesin', nama: 'Ball machine', mv: 0, acc: 0, react: 0, noise: 0, read: 0, bh: 1, risk: 0, power: [.6, 2.4], spin: .6, smash: 0, lob: 0, drop: 0, press: 0};
 
 const READY = {x: -.06, y: 1.02, z: -1.45}; // posisi siap komputer (tangan kanan: sedikit ke sisi forehand)
 // Servis komputer, relatif bola [x, y, z]: siap = bat menunggu di sisi forehand, sedikit di belakang bola; anc = ancang-ancang (y relatif tinggi kontak);

@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#5a1a1c">
-<meta name="description" content="Tenis meja di browser. Tanganmu yang memukul, lewat kamera laptop.">
-<title>Telapak: tenis meja tanpa bat</title>
+<meta name="description" content="Table tennis in your browser. Your hand is the paddle, through your laptop camera.">
+<title>Musvamos Pingpong: table tennis with your hand</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -74,16 +74,16 @@
     background:linear-gradient(180deg,#1b1e24,#121418);box-shadow:0 0 0 100vmax #05070cb3,0 20px 60px #000a,inset 0 1px 0 #ffffff14;animation:muncul .2s ease-out}
   @keyframes muncul{from{opacity:0;transform:translate(-50%,calc(-50% + 10px))}}
   #merek{display:none}
+  .merek{display:flex;flex-direction:column}.merek .m2,#merek .m2{color:var(--bola)}
   @media (orientation:portrait){
     .panel:not(.dialog){inset:auto 0 0 0;width:100%;max-height:92dvh;--px:max(20px,calc(50vw - 280px));--pb:calc(14px + env(safe-area-inset-bottom));padding-top:20px;border-radius:22px 22px 0 0;box-shadow:0 -20px 50px #0e1014c4;animation:naik .26s ease-out}
     #menu{max-height:80dvh}#menu header{display:none}#menu .isi{padding-top:0}#settings{height:min(92dvh,660px)}
     body[data-screen=result] #tools,body[data-screen=pause] #tools{display:none}
-    body[data-screen=menu] #merek{display:block;position:absolute;left:20px;top:max(18px,env(safe-area-inset-top));font:700 44px/.9 "Barlow Condensed","Arial Narrow",sans-serif;text-shadow:0 2px 14px #000c;pointer-events:none}
-    #merek i{font-style:normal;color:var(--bola)}#merek small{display:block;margin-top:6px;font:400 14px/1.3 Barlow,system-ui,sans-serif;color:#dfe3ea;max-width:16em}
+    body[data-screen=menu] #merek{display:flex;flex-direction:column;position:absolute;left:20px;top:max(18px,env(safe-area-inset-top));font:700 40px/.88 "Barlow Condensed","Arial Narrow",sans-serif;text-shadow:0 2px 14px #000c;pointer-events:none;text-transform:uppercase}
+    #merek small{display:block;margin-top:8px;font:400 14px/1.3 Barlow,system-ui,sans-serif;color:#dfe3ea;max-width:18em;text-transform:none}
   }
   @keyframes naik{from{opacity:0;transform:translateY(24px)}}
-  .panel h1{font-size:60px;line-height:.9;margin:0;letter-spacing:-.01em}
-  .panel h1 i{font-style:normal;color:var(--bola)}
+  .panel h1{font-size:58px;line-height:.86;margin:0;letter-spacing:-.005em;text-transform:uppercase}
   .panel h2{font-size:42px;line-height:1;margin:0 0 14px;overflow-wrap:anywhere;letter-spacing:-.01em}
   .sub{margin:6px 0 0;color:#c9ced8}
   .panel p{margin:8px 0 16px}
@@ -149,7 +149,45 @@
   .laga div{display:flex;justify-content:space-between;gap:6px;line-height:1.55;color:#c9ced8}.laga span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .laga .mng{color:var(--garis);font-weight:600}.laga .klh{opacity:.5}.laga .aku{color:var(--bola)}.laga b{font-variant-numeric:tabular-nums}
   .laga.kini{box-shadow:inset 0 0 0 2px var(--karet)}
-  #kLawan{display:grid;gap:2px;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#0d0f13}#kLawan b{font-size:18px}#kLawan .ket{margin:2px 0 0}
+  .kartu{display:grid;gap:2px;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#0d0f13}.kartu b{font-size:18px}.kartu .ket{margin:2px 0 0}
+  .baris.rapat{margin:0}
+  /* koin medali */
+  .md{display:inline-flex;align-items:center;justify-content:center;gap:2px;min-width:16px;height:16px;border-radius:99px;vertical-align:-2px;font:700 11px/1 Barlow,system-ui,sans-serif;color:#1b1406;padding:0 0 0 16px;position:relative;margin-right:4px}
+  .md::before{content:"";position:absolute;left:0;top:0;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 -2px 0 #0004,0 0 0 1px #0006}
+  .md:not(:empty){padding-right:2px;color:#e7eaf0}
+  .md.g::before{background:radial-gradient(circle at 35% 30%,#fff3b0,#f5c542 45%,#b8860b)}.md.s::before{background:radial-gradient(circle at 35% 30%,#fff,#cfd6df 45%,#8a94a3)}
+  .md.b::before{background:radial-gradient(circle at 35% 30%,#ffd6b0,#c27a3a 45%,#7a4319)}.md.l::before{background:conic-gradient(#ff9a3c,#facc15,#4ade80,#38bdf8,#a78bfa,#ff9a3c)}
+  .lawan .tanda .md{margin:0 0 0 6px}
+  .perunggu{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px;margin:-4px 0 12px}
+  .perunggu .kpl,.medali{font:600 12px/1 Barlow,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#9aa1ad}
+  .podium{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 12px;font-weight:600}.podium .aku{color:var(--bola)}
+  table.klas{width:100%;border-collapse:collapse;margin:0 0 12px;font-variant-numeric:tabular-nums;font-size:15px}
+  .klas th{font:600 12px/1 Barlow,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#9aa1ad;text-align:right;padding:6px 6px}.klas th:nth-child(2){text-align:left}
+  .klas td{padding:7px 6px;text-align:right;border-top:1px solid #ffffff12}.klas td:nth-child(2){text-align:left;width:100%}.klas td:first-child{color:#9aa1ad}
+  .klas tr.aku td{color:var(--bola);font-weight:600}.klas tr.naik td:first-child{box-shadow:inset 3px 0 0 #4ade80}
+  #lDiv{margin:0 0 14px}#lDiv button .md{margin:0 0 0 6px}
+  .medali{display:flex;gap:14px;align-items:center;margin:0 0 6px}.medali span{opacity:.45}.medali span.dapat{opacity:1}
+  .tangga{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 8px;margin:10px 0 14px;font-size:13.5px;color:#aab0bc}
+  .tangga span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tangga .lewat{color:#4ade80}.tangga .lewat::before{content:"✓ "}.tangga .kini{color:var(--garis);font-weight:600;box-shadow:inset 0 -2px 0 var(--karet)}
+
+  /* selebrasi akhir pertandingan: judul besar di tengah atas */
+  #raya{position:absolute;top:16vh;left:0;right:0;text-align:center;pointer-events:none;font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;text-transform:uppercase}
+  #rayaT{font-size:clamp(64px,13vw,170px);line-height:.9;letter-spacing:.01em;text-shadow:0 6px 30px #000a}
+  #rayaS{margin-top:10px;font-size:clamp(22px,3.2vw,40px);letter-spacing:.06em;text-shadow:0 2px 12px #000}
+  #raya.menang #rayaT{background:linear-gradient(180deg,#fff6c9,#ffd34d 45%,#ff9a3c);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 6px 18px #0009)}
+  #raya.kalah #rayaT{color:#d5dae3}
+  #raya.main #rayaT{animation:hantam .55s cubic-bezier(.2,1.6,.4,1) both}#raya.main #rayaS{animation:muncul2 .5s .35s ease-out both}
+  @keyframes hantam{0%{transform:scale(2.6);opacity:0;filter:blur(8px)}60%{opacity:1;filter:none}100%{transform:none}}
+  @keyframes muncul2{from{opacity:0;transform:translateY(14px)}}
+  /* upacara podium: tulisan di atas, nama dan tombol di bawah, podium di tengah tetap terlihat */
+  section.layar{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:clamp(14px,4vh,36px) 16px calc(clamp(14px,4vh,32px) + env(safe-area-inset-bottom));pointer-events:none;text-align:center}
+  section.layar .atas,section.layar .bawah{pointer-events:auto;text-shadow:0 2px 12px #000c}
+  #upAtas{font:600 14px/1 Barlow,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#ffd34d}
+  #upJ{font:700 clamp(54px,9vw,120px)/.92 "Barlow Condensed","Arial Narrow",sans-serif;margin:6px 0 4px;text-transform:uppercase;background:linear-gradient(180deg,#fff6c9,#ffd34d 50%,#ff9a3c);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 16px #000a);animation:hantam .7s cubic-bezier(.2,1.6,.4,1) both}
+  #upSub{margin:0;font-size:clamp(16px,2vw,22px);font-weight:600}
+  section.layar .bawah{display:flex;flex-direction:column;align-items:center;gap:12px}
+  #upNama{justify-content:center;font-size:17px;background:#0e1014c4;border-radius:12px;padding:8px 14px;margin:0;backdrop-filter:blur(6px)}
+  #upLanjut{min-width:200px;font-size:19px}
   #kLatih button{font-size:15px;padding:6px 8px;min-height:40px}
 
   /* ---------- tombol ikon saat main ---------- */
@@ -157,7 +195,7 @@
   #tools button:hover{background:#2a2d34e6}
   #tools svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
-  @media (prefers-reduced-motion:reduce){.card.flip,#toast,.panel,.panel.dialog,.panel:not(.dialog){animation:none}button{transition:none}}
+  @media (prefers-reduced-motion:reduce){.card.flip,#toast,.panel,.panel.dialog,.panel:not(.dialog),#raya.main #rayaT,#raya.main #rayaS,#upJ{animation:none}button{transition:none}}
   @media (max-height:680px){#goal{display:none}#msg{top:106px;font-size:28px}.panel h1{font-size:46px}}
   /* HP mendatar: kolom menu lebih ramping dan rapat */
   @media (orientation:landscape) and (max-height:480px){.panel{--px:18px;--pb:10px;padding-top:12px;width:min(400px,100vw)}.panel.lebar{width:min(480px,100vw)}.panel h1{font-size:34px}.panel h2{font-size:30px;margin-bottom:8px}.sub{display:none}#menu .isi{padding:8px 0}.panel .sek{margin:10px 0 6px}button.besar{padding:8px 14px;font-size:19px}}
@@ -173,85 +211,106 @@
   <div id="hud" hidden>
     <div id="board"><span class="nm" id="nmL"></span><span class="card" id="cL">0</span><span class="card" id="cR">0</span><span class="nm" id="nmR"></span></div>
     <div id="goal"></div><div id="rally"></div>
-    <div id="tools"><button id="pauseBtn" title="Jeda (P)" aria-label="Jeda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button id="cal" title="Kalibrasi ulang (K)" aria-label="Kalibrasi ulang"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button><button id="full" title="Layar penuh (F)" aria-label="Layar penuh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+    <div id="tools"><button id="pauseBtn" data-i-title="tool.pause" data-i-aria="tool.pause.a"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button id="cal" data-i-title="tool.cal" data-i-aria="tool.cal.a"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button><button id="full" data-i-title="tool.full" data-i-aria="tool.full.a"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
   </div>
   <div id="fps"></div>
   <div id="msg" role="status" aria-live="polite"></div>
   <div id="tip" role="status" aria-live="polite"></div>
   <div id="toast" role="status" hidden></div>
+  <div id="raya" role="status" aria-live="assertive" hidden><div id="rayaT"></div><div id="rayaS"></div></div>
   <div id="pip"><video id="vid" playsinline muted></video><canvas id="dots" width="160" height="120"></canvas></div>
 
-  <div id="merek" aria-hidden="true">Telapak<i>.</i><small>Tenis meja tanpa bat. Tanganmu yang memukul.</small></div>
+  <div id="merek" aria-hidden="true"><span class="m1">Musvamos</span><span class="m2">Pingpong</span><small data-i="brand.tag"></small></div>
   <section class="panel" id="menu" aria-labelledby="judul">
-    <header><h1 id="judul">Telapak<i>.</i></h1><p class="sub">Tenis meja tanpa bat. Tanganmu yang memukul.</p></header>
+    <header><h1 id="judul" class="merek"><span class="m1">Musvamos</span><span class="m2">Pingpong</span></h1><p class="sub" data-i="brand.tag"></p></header>
     <div class="isi">
-      <div class="opsi sebaris"><span class="lbl" id="ctrlL">Kontrol</span><select id="ctrl" class="seg" aria-labelledby="ctrlL"><option value="kamera" data-short="Kamera">Kamera: telapak tangan</option><option value="mouse" data-short="Mouse / sentuh">Mouse atau sentuh</option></select></div>
-      <button class="utama besar" id="cpu">Lawan komputer<small id="ringkas"></small></button>
-      <div class="kisi3 kar"><button class="dua" id="kar">Karier<small id="karK"></small></button><button id="lat">Latihan</button><button id="tut">Tutorial</button></div>
-      <h3 class="sek">Main bersama</h3>
-      <div class="tumpuk"><button id="duo">Berdua, satu kamera</button></div>
-      <div class="online"><button id="host">Buat room</button><input id="code" aria-label="Kode room 4 digit" placeholder="Kode" maxlength="4" inputmode="numeric" autocomplete="off"><button id="join">Gabung</button></div>
+      <div class="opsi sebaris"><span class="lbl" id="ctrlL" data-i="ctrl.l"></span><select id="ctrl" class="seg" aria-labelledby="ctrlL"><option value="kamera" data-i="ctrl.cam" data-i-short="ctrl.cam.s"></option><option value="mouse" data-i="ctrl.mouse" data-i-short="ctrl.mouse.s"></option></select></div>
+      <button class="utama besar" id="cpu"><span data-i="m.quick"></span><small id="ringkas"></small></button>
+      <h3 class="sek" data-i="sek.comp"></h3>
+      <div class="kisi3"><button class="dua" id="kar"><span data-i="m.tour"></span><small id="karK"></small></button><button class="dua" id="lig"><span data-i="m.league"></span><small id="ligK"></small></button><button class="dua" id="gnt"><span data-i="m.gnt"></span><small id="gntK"></small></button></div>
+      <h3 class="sek" data-i="sek.train"></h3>
+      <div class="baris rapat"><button id="lat" data-i="m.practice"></button><button id="tut" data-i="m.tut"></button></div>
+      <h3 class="sek" data-i="sek.together"></h3>
+      <div class="tumpuk"><button id="duo" data-i="m.duo"></button></div>
+      <div class="online"><button id="host" data-i="m.host"></button><input id="code" data-i-aria="m.code.aria" data-i-ph="m.code" maxlength="4" inputmode="numeric" autocomplete="off"><button id="join" data-i="m.join"></button></div>
       <div id="st" role="status" aria-live="polite"></div>
     </div>
     <footer>
-      <details class="bantu"><summary>Cara main</summary><ul>
-        <li>Berdiri 1,5 sampai 2 meter dari laptop. Kepala, bahu, dan kedua tangan harus terlihat kamera.</li>
-        <li>Telapak tangan pemukul adalah bat. Tangan satunya melempar bola saat servis.</li>
-        <li>Pastikan ruang di sekitarmu kosong. Video tidak dikirim keluar dari laptop ini.</li>
-        <li>Mouse atau sentuh: gerakkan kursor atau jari, klik atau ketuk untuk melempar bola servis. Roda mouse memajukan bat.</li></ul></details>
-      <nav class="kaki" aria-label="Lainnya"><button class="teks" id="stat">Statistik dan pencapaian</button><button class="teks" id="setBtn">Pengaturan</button></nav>
+      <details class="bantu"><summary data-i="help.sum"></summary><ul><li data-i="help.1"></li><li data-i="help.2"></li><li data-i="help.3"></li><li data-i="help.4"></li></ul></details>
+      <nav class="kaki" data-i-aria="nav.more"><button class="teks" id="stat" data-i="nav.stats"></button><button class="teks" id="setBtn" data-i="nav.settings"></button></nav>
     </footer>
   </section>
 
   <section class="panel lebar" id="settings" hidden aria-labelledby="setJ">
-    <h2 id="setJ">Pengaturan</h2>
+    <h2 id="setJ" data-i="set.h"></h2>
     <div class="tab" role="tablist" id="setTab" aria-labelledby="setJ"></div>
     <div id="set">
-      <fieldset><legend>Permainan</legend>
-        <div class="opsi"><span class="lbl" id="assistL">Bantuan pukulan</span><select id="assist" class="seg" aria-labelledby="assistL"><option value="-1" selected data-short="Arkade">Arkade: paling mudah, seperti versi awal</option><option value="0" data-short="Penuh">Penuh: bola selalu masuk</option><option value="0.6" data-short="Normal">Normal</option><option value="1" data-short="Realistis">Realistis</option></select><p class="ket" id="assistK"></p></div>
-        <div class="opsi"><span class="lbl" id="lvlL">Level komputer (tanding cepat)</span><select id="lvl" class="seg" aria-labelledby="lvlL"><option value="1.2" selected>Mudah</option><option value="2.2">Sedang</option><option value="4">Sulit</option></select></div>
-        <div class="opsi"><span class="lbl" id="winL">Main sampai</span><select id="win" class="seg" aria-labelledby="winL"><option value="7" selected>7 poin</option><option value="11">11 poin</option><option value="21">21 poin</option></select></div>
-        <div class="opsi"><span class="lbl" id="spdL">Kecepatan bola</span><select id="spd" class="seg" aria-labelledby="spdL"><option value="1.8">Sangat pelan</option><option value="1.4">Pelan</option><option value="1" selected>Normal</option></select></div>
+      <fieldset><legend data-i="set.game"></legend>
+        <div class="opsi"><span class="lbl" id="assistL" data-i="set.assist"></span><select id="assist" class="seg" aria-labelledby="assistL"><option value="-1" selected data-i="assist.-1" data-i-short="assist.-1.s"></option><option value="0" data-i="assist.0" data-i-short="assist.0.s"></option><option value="0.6" data-i="assist.0.6"></option><option value="1" data-i="assist.1"></option></select><p class="ket" id="assistK"></p></div>
+        <div class="opsi"><span class="lbl" id="lvlL" data-i="set.lvl"></span><select id="lvl" class="seg" aria-labelledby="lvlL"><option value="1.2" selected data-i="lvl.easy"></option><option value="2.2" data-i="lvl.med"></option><option value="4" data-i="lvl.hard"></option></select></div>
+        <div class="opsi"><span class="lbl" id="winL" data-i="set.win"></span><select id="win" class="seg" aria-labelledby="winL"><option value="7" selected data-i="win.7"></option><option value="11" data-i="win.11"></option><option value="21" data-i="win.21"></option></select></div>
+        <div class="opsi"><span class="lbl" id="spdL" data-i="set.spd"></span><select id="spd" class="seg" aria-labelledby="spdL"><option value="1.8" data-i="spd.vslow"></option><option value="1.4" data-i="spd.slow"></option><option value="1" selected data-i="spd.normal"></option></select></div>
       </fieldset>
-      <fieldset><legend>Kontrol</legend>
-        <p class="ket" style="margin:0 0 14px">Berlaku untuk kontrol kamera. Kontrolnya sendiri (kamera atau mouse/sentuh) dipilih di menu utama.</p>
-        <div class="opsi"><span class="lbl" id="handL">Tangan pemukul</span><select id="hand" class="seg" aria-labelledby="handL"><option value="auto" selected data-short="Otomatis">Otomatis (tangan yang diangkat)</option><option value="R">Kanan</option><option value="L">Kiri</option></select><p class="ket">Otomatis: tangan yang diangkat saat kalibrasi.</p></div>
-        <div class="opsi"><span class="lbl" id="accL">Akurasi model</span><select id="acc" class="seg" aria-labelledby="accL"><option value="lite" selected>Cepat</option><option value="full">Sedang</option><option value="heavy">Tinggi</option></select><p class="ket">Dipilih sebelum mulai. Untuk menggantinya setelah kamera menyala, muat ulang halaman.</p></div>
-        <label class="f">Kehalusan gerak<input type="range" id="smooth" min="0" max="1" step="0.05" value="0.5"></label>
-        <label class="c"><span>Sudut pandang ikut kepala<small>Condong atau merunduk menggeser kamera.</small></span><input type="checkbox" id="headpov" checked></label>
-        <label class="c"><span>Pitch bat (eksperimental)<small>Condongkan jari untuk menutup atau membuka bilah.</small></span><input type="checkbox" id="pitch"></label>
+      <fieldset><legend data-i="set.ctrl"></legend>
+        <p class="ket" style="margin:0 0 14px" data-i="set.ctrl.k"></p>
+        <div class="opsi"><span class="lbl" id="handL" data-i="set.hand"></span><select id="hand" class="seg" aria-labelledby="handL"><option value="auto" selected data-i="hand.auto" data-i-short="hand.auto.s"></option><option value="R" data-i="hand.R"></option><option value="L" data-i="hand.L"></option></select><p class="ket" data-i="set.hand.k"></p></div>
+        <div class="opsi"><span class="lbl" id="accL" data-i="set.acc"></span><select id="acc" class="seg" aria-labelledby="accL"><option value="lite" selected data-i="acc.lite"></option><option value="full" data-i="acc.full"></option><option value="heavy" data-i="acc.heavy"></option></select><p class="ket" data-i="set.acc.k"></p></div>
+        <label class="f"><span data-i="set.smooth"></span><input type="range" id="smooth" min="0" max="1" step="0.05" value="0.5"></label>
+        <label class="c"><span><span data-i="set.head"></span><small data-i="set.head.k"></small></span><input type="checkbox" id="headpov" checked></label>
+        <label class="c"><span><span data-i="set.pitch"></span><small data-i="set.pitch.k"></small></span><input type="checkbox" id="pitch"></label>
       </fieldset>
-      <fieldset><legend>Layar &amp; suara</legend>
-        <div class="opsi"><span class="lbl" id="gfxL">Grafis</span><select id="gfx" class="seg" aria-labelledby="gfxL"><option value="rendah">Rendah</option><option value="sedang" selected>Sedang</option><option value="tinggi">Tinggi</option><option value="ultra" data-short="Ultra">Ultra: sangat realistis</option></select><p class="ket" id="gfxK"></p></div>
-        <label class="f">Jarak kamera<input type="range" id="kam" min="-1" max="1" step="0.1" value="0" aria-describedby="kamK"></label>
-        <p class="ket">Kiri lebih dekat, kanan lebih jauh. Tengah = otomatis menurut bentuk layar. <span id="kamK"></span></p>
-        <label class="c"><span>Tayangan ulang<small>Reli panjang dan smash diputar ulang pelan.</small></span><input type="checkbox" id="replay"></label>
-        <label class="c"><span>Suara</span><input type="checkbox" id="sound" checked></label>
+      <fieldset><legend data-i="set.screen"></legend>
+        <div class="opsi"><span class="lbl" id="langL" data-i="set.lang"></span><select id="lang" class="seg" aria-labelledby="langL"><option value="en">English</option><option value="id">Bahasa Indonesia</option></select></div>
+        <div class="opsi"><span class="lbl" id="gfxL" data-i="set.gfx"></span><select id="gfx" class="seg" aria-labelledby="gfxL"><option value="rendah" data-i="gfx.rendah"></option><option value="sedang" selected data-i="gfx.sedang"></option><option value="tinggi" data-i="gfx.tinggi"></option><option value="ultra" data-i="gfx.ultra" data-i-short="gfx.ultra.s"></option></select><p class="ket" id="gfxK"></p></div>
+        <label class="f"><span data-i="set.kam"></span><input type="range" id="kam" min="-1" max="1" step="0.1" value="0" aria-describedby="kamK"></label>
+        <p class="ket"><span data-i="set.kam.k"></span> <span id="kamK"></span></p>
+        <label class="c"><span><span data-i="set.replay"></span><small data-i="set.replay.k"></small></span><input type="checkbox" id="replay"></label>
+        <label class="c"><span data-i="set.sound"></span><input type="checkbox" id="sound" checked></label>
       </fieldset>
-      <fieldset><legend>Profil</legend>
-        <label class="f">Nama pemain atau tim<input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Contoh: Tim Garuda…"></label>
-        <p class="ket" style="margin:-6px 0 16px">Tampil di papan skor dan dikirim ke lawan saat duel.</p>
-        <details><summary>Lanjutan</summary><label class="f">Broker sendiri untuk duel (opsional)<input id="broker" autocomplete="off" spellcheck="false" placeholder="192.168.1.5:9000…"></label></details>
+      <fieldset><legend data-i="set.profile"></legend>
+        <label class="f"><span data-i="set.name"></span><input id="name" maxlength="14" autocomplete="off" spellcheck="false" data-i-ph="set.name.ph"></label>
+        <p class="ket" style="margin:-6px 0 16px" data-i="set.name.k"></p>
+        <details><summary data-i="set.adv"></summary><label class="f"><span data-i="set.broker"></span><input id="broker" autocomplete="off" spellcheck="false" placeholder="192.168.1.5:9000…"></label></details>
       </fieldset>
     </div>
-    <div class="baris tetap"><button class="utama" id="setBack">Selesai</button></div>
+    <div class="baris tetap"><button class="utama" id="setBack" data-i="set.done"></button></div>
   </section>
 
   <section class="panel lebar" id="karier" hidden>
-    <div id="kDaftar"><h2>Karier</h2><p>Ikuti kejuaraan sistem gugur: perempat final, semifinal, lalu final. Kalah berarti gugur, menang tiga kali berarti piala.</p><div id="kList"></div>
-      <div id="kLatihW" hidden><h3>Latih tanding</h3><p class="ket">Lawan yang sudah pernah kamu hadapi, tanpa taruhan apa pun.</p><div id="kLatih" class="kisi3"></div></div>
-      <div class="baris"><button id="karBack">Kembali</button></div></div>
-    <div id="kBagan" hidden><h2 id="kJ"></h2><p id="kKet"></p><div id="bagan"></div><div id="kLawan"></div>
-      <button class="utama besar" id="kMain">Main<small id="kMainK"></small></button>
-      <div class="daftar"><button id="kUlang" hidden>Ikut lagi: undian baru</button><button id="kBalik">Kembali</button></div></div>
+    <div id="kDaftar"><h2 data-i="tour.n"></h2><p data-i="tour.k"></p><div id="kList"></div>
+      <div id="kLatihW" hidden><h3 data-i="spar.h"></h3><p class="ket" data-i="spar.k"></p><div id="kLatih" class="kisi3"></div></div>
+      <div class="baris"><button id="karBack" data-i="back"></button></div></div>
+    <div id="kBagan" hidden><h2 id="kJ"></h2><p id="kKet"></p><div id="bagan"></div><div id="kPerunggu" class="perunggu" hidden></div><div id="kPodium" class="podium" hidden></div><div id="kLawan" class="kartu"></div>
+      <button class="utama besar" id="kMain"><span></span><small id="kMainK"></small></button>
+      <div class="daftar"><button id="kUlang" hidden data-i="br.redraw"></button><button id="kBalik" data-i="back"></button></div></div>
   </section>
-  <section class="panel lebar" id="stats" hidden><h2>Statistik</h2><dl id="stDl"></dl><h3>Pencapaian</h3><ul id="achL"></ul><div class="baris"><button id="statBack">Kembali</button></div></section>
-  <section class="panel dialog" id="wait" hidden><h2>Room siap</h2><p>Minta lawan mengetik kode ini di laptopnya, lalu klik Gabung.</p><div id="kode" class="big"></div><p id="waitSt">Menunggu lawan…</p><button id="cancel">Batal</button></section>
-  <section class="panel dialog" id="pause" hidden><h2>Jeda</h2>
-    <button class="utama besar" id="resume">Lanjut<small>Tombol Spasi</small></button>
-    <div class="daftar"><button id="cal2">Kalibrasi ulang <kbd>K</kbd></button><button id="calFull">Kalibrasi lengkap <kbd>L</kbd></button><button id="setBtn2">Pengaturan</button><button class="bahaya" id="quit">Keluar ke menu</button></div>
+  <section class="panel lebar" id="liga" hidden>
+    <h2 id="lJ"></h2><p id="lKet"></p>
+    <div id="lDiv" class="segmen" role="radiogroup"></div>
+    <table id="lTabel" class="klas"></table>
+    <p id="lInfo"></p><div id="lLawan" class="kartu"></div>
+    <button class="utama besar" id="lMain"><span></span><small id="lMainK"></small></button>
+    <div class="daftar"><button id="lBaru"></button><button id="ligBack" data-i="back"></button></div>
   </section>
-  <section class="panel tengah" id="result" hidden><h2 id="resT"></h2><dl><dt>Skor</dt><dd id="resS"></dd><dt>Reli terpanjang</dt><dd id="resR"></dd><dt>Lama main</dt><dd id="resD"></dd></dl><p id="resNext"></p><button class="utama besar" id="again">Main lagi<small>Tombol Spasi</small></button><div class="daftar"><button id="next" hidden>Lihat bagan</button><button class="bahaya" id="quit2">Keluar ke menu</button></div></section>
+  <section class="panel lebar" id="tantang" hidden>
+    <h2 data-i="gnt.n"></h2><p id="tKet"></p>
+    <div id="tMedali" class="medali"></div><p id="tRekor" class="ket"></p>
+    <div id="tTangga" class="tangga"></div>
+    <div id="tLawan" class="kartu"></div>
+    <button class="utama besar" id="tMain"><span></span><small id="tMainK"></small></button>
+    <div class="daftar"><button id="tUlang" class="bahaya" hidden data-i="gnt.giveup"></button><button id="tanBack" data-i="back"></button></div>
+  </section>
+  <section class="panel lebar" id="stats" hidden><h2 data-i="stats.h"></h2><dl id="stDl"></dl><h3 data-i="ach.h"></h3><ul id="achL"></ul><div class="baris"><button id="statBack" data-i="back"></button></div></section>
+  <section class="panel dialog" id="wait" hidden><h2 data-i="wait.h"></h2><p data-i="wait.k"></p><div id="kode" class="big"></div><p id="waitSt" data-i="wait.st"></p><button id="cancel" data-i="cancel"></button></section>
+  <section class="panel dialog" id="pause" hidden><h2 data-i="pause.h"></h2>
+    <button class="utama besar" id="resume"><span data-i="resume"></span><small data-i="space"></small></button>
+    <div class="daftar"><button id="cal2"><span data-i="pause.cal"></span> <kbd>K</kbd></button><button id="calFull"><span data-i="pause.calFull"></span> <kbd>L</kbd></button><button id="setBtn2" data-i="nav.settings"></button><button class="bahaya" id="quit" data-i="pause.quit"></button></div>
+  </section>
+  <section class="panel tengah" id="result" hidden><h2 id="resT"></h2><dl><dt data-i="res.score"></dt><dd id="resS"></dd><dt data-i="res.rally"></dt><dd id="resR"></dd><dt data-i="res.time"></dt><dd id="resD"></dd></dl><p id="resNext"></p><button class="utama besar" id="again"><span></span><small data-i="space"></small></button><div class="daftar"><button id="next" hidden data-i="continue"></button><button class="bahaya" id="quit2" data-i="pause.quit"></button></div></section>
+  <section class="layar" id="upacara" hidden aria-labelledby="upJ">
+    <div class="atas"><div id="upAtas" class="kecil"></div><h2 id="upJ"></h2><p id="upSub"></p></div>
+    <div class="bawah"><div id="upNama" class="podium"></div><button class="utama" id="upLanjut" data-i="continue"></button></div>
+  </section>
 </div>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="module" src="js/main.js"></script>

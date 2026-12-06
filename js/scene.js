@@ -153,7 +153,7 @@ export function createScene(cv) {
   const KAM0 = {tv: Math.tan(FOV * Math.PI / 360), cy: 0}; // bingkai kamera pemain bila pemanggil tidak memberi
   // ekspresi tiap sisi (lihat emosi.js): jenis yang sedang dimainkan, waktunya, bobot (dipudarkan saat harus berhenti), saluran geraknya, tempat badan saat mulai,
   // lonjakan kecil saat lawan memukul (split step), jeda sampai gerak iseng berikutnya, dan poin beruntun (+ menang, - kalah)
-  const AMAN0 = {x0: 0, y0: 0, x1: 1, y1: 1};
+  const AMAN0 = {x0: 0, y0: 0, x1: 1, y1: 1}, AMAN_UP = {x0: 0, y0: .3, x1: 1, y1: .82}; // upacara: judul di atas, nama dan tombol di bawah
   const emoBaru = () => ({jenis: '', t: 0, w: 0, o: saluran(), jx: 0, jz: 0, hop: 9, iseng: 2 + Math.random() * 4, runtun: 0, jeda: 0});
   const emo = {h: emoBaru(), g: emoBaru()};
   let faseLalu = '', tepiLalu = 0, tTepi = 9;
@@ -173,9 +173,163 @@ export function createScene(cv) {
     return u < .14 ? 1 - (1 - u / .14) ** 2 : u < .3 ? 1 : u < .62 ? 1 - halus((u - .3) / .32) : 0;
   }
 
+  // ---------- konfeti ----------
+  // Kertas kecil berputar yang jatuh pelan dan bergoyang, lalu tergeletak di lantai (atau di meja) sampai memudar. Satu InstancedMesh.
+  const NK = 900, konf = Array.from({length: NK}, () => ({p: V3(), v: V3(), ax: V3(), a: 0, w: 0, f: 0, ph: 0, hidup: 0, diam: false}));
+  const konfM = new THREE.InstancedMesh(new THREE.PlaneGeometry(.034, .022), new THREE.MeshStandardMaterial({roughness: .55, metalness: .25, side: THREE.DoubleSide}), NK);
+  konfM.instanceMatrix.setUsage(THREE.DynamicDrawUsage); konfM.frustumCulled = false; konfM.count = 0; scene.add(konfM);
+  const WARNA_KONF = [0xffd23f, 0xff4d6d, 0x3ec1ff, 0x5ee173, 0xffffff, 0xff9a3c, 0xb388ff], _o = new THREE.Object3D(), _qk = new THREE.Quaternion(), _ck = new THREE.Color();
+  for (let i = 0; i < NK; i++) konfM.setColorAt(i, _ck.setHex(WARNA_KONF[i % WARNA_KONF.length]));
+  let iKonf = 0, konfTunda = 0, konfAda = 0;
+  function taburKonfeti(n, cx, cz, lx, lz) { // n potong di atas kotak (cx ± lx, cz ± lz)
+    for (let j = 0; j < n; j++) {
+      const q = konf[iKonf++ % NK];
+      q.p.set(cx + (Math.random() * 2 - 1) * lx, 2.4 + Math.random() * 2.6, cz + (Math.random() * 2 - 1) * lz);
+      q.v.set((Math.random() - .5) * .6, -Math.random() * .5, (Math.random() - .5) * .6);
+      q.ax.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize(); q.a = Math.random() * 6; q.w = 6 + Math.random() * 10;
+      q.f = 1.5 + Math.random() * 2.5; q.ph = Math.random() * 6; q.hidup = 9 + Math.random() * 4; q.diam = false;
+    }
+    konfAda = Math.min(NK, konfAda + n);
+  }
+  function geserKonfeti(dt) {
+    if (konfAda <= 0) return;
+    let maks = 0;
+    for (let i = 0; i < NK; i++) {
+      const q = konf[i];
+      if (q.hidup <= 0) { _o.scale.setScalar(0); _o.position.set(0, -9, 0); _o.updateMatrix(); konfM.setMatrixAt(i, _o.matrix); continue; }
+      q.hidup -= dt; maks = i + 1;
+      if (!q.diam) {
+        q.v.y += (-.75 - q.v.y) * ease(dt, 2.5); // hambatan udara: jatuh pelan
+        q.v.x += Math.sin(waktu * q.f + q.ph) * 1.2 * dt; q.v.z += Math.cos(waktu * q.f * .8 + q.ph) * 1.2 * dt; q.v.x *= 1 - dt * .8; q.v.z *= 1 - dt * .8;
+        q.p.addScaledVector(q.v, dt); q.a += q.w * dt;
+        const meja = Math.abs(q.p.x) < TW / 2 && Math.abs(q.p.z) < TL / 2 && q.p.y > TY - .05, alas = (meja ? TY : 0) + .004 + (podium.visible ? tinggiPodium(q.p.x, q.p.z) : 0);
+        if (q.p.y < alas) { q.p.y = alas; q.diam = true; q.ax.set(1, 0, 0); q.a = -Math.PI / 2 + (Math.random() - .5) * .3; }
+      }
+      _o.position.copy(q.p); _o.quaternion.setFromAxisAngle(q.ax, q.a); if (q.diam) _o.quaternion.premultiply(_qk.setFromAxisAngle(AY, q.ph));
+      _o.scale.setScalar(clamp(q.hidup / 1.5)); _o.updateMatrix(); konfM.setMatrixAt(i, _o.matrix);
+    }
+    konfM.count = maks; konfM.instanceMatrix.needsUpdate = true; if (!maks) konfAda = 0;
+  }
+
+  // ---------- kembang api: ledakan berwarna di atas, pancuran percik di sisi podium ----------
+  const NA = 1400, apiPos = new Float32Array(NA * 3), apiCol = new Float32Array(NA * 3), api_ = Array.from({length: NA}, () => ({p: V3(), v: V3(), c: new THREE.Color(), hidup: 0, max: 1, hambat: 1}));
+  const apiG = new THREE.BufferGeometry(); apiG.setAttribute('position', new THREE.BufferAttribute(apiPos, 3)); apiG.setAttribute('color', new THREE.BufferAttribute(apiCol, 3));
+  const apiP = new THREE.Points(apiG, new THREE.PointsMaterial({size: .11, map: titik, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false}));
+  apiP.frustumCulled = false; scene.add(apiP);
+  let iApi = 0, apiAda = false;
+  const WARNA_API = [0xffd23f, 0xff4d6d, 0x3ec1ff, 0x7cff8a, 0xffffff, 0xff8a3c, 0xc08bff];
+  function percik(x, y, z, vx, vy, vz, warna, hidup, hambat = 1) {
+    const q = api_[iApi++ % NA]; q.p.set(x, y, z); q.v.set(vx, vy, vz); q.c.setHex(warna); q.hidup = q.max = hidup; q.hambat = hambat; apiAda = true;
+  }
+  function ledak(x, y, z, n = 110) { // satu ledakan: bola percik yang mengembang, dua warna
+    const c1 = WARNA_API[Math.floor(Math.random() * WARNA_API.length)], c2 = Math.random() < .5 ? 0xffffff : WARNA_API[Math.floor(Math.random() * WARNA_API.length)], v = 2.6 + Math.random() * 1.4;
+    for (let j = 0; j < n; j++) {
+      const u = Math.random() * 2 - 1, a = Math.random() * 2 * Math.PI, r = Math.sqrt(1 - u * u), k = v * (.85 + Math.random() * .3);
+      percik(x, y, z, r * Math.cos(a) * k, u * k + .3, r * Math.sin(a) * k, j % 3 ? c1 : c2, 1.1 + Math.random() * .8, 2.2);
+    }
+  }
+  function geserApi(dt) {
+    if (!apiAda) return;
+    let ada = false;
+    for (let i = 0; i < NA; i++) {
+      const q = api_[i];
+      if (q.hidup > 0) {
+        ada = true; q.hidup -= dt; q.v.multiplyScalar(Math.exp(-q.hambat * dt)); q.v.y -= 2.4 * dt; q.p.addScaledVector(q.v, dt);
+        const f = clamp(q.hidup / q.max), kd = f * f * (.75 + .25 * Math.sin(waktu * 40 + i)); // memudar dan berkelip
+        apiPos[i * 3] = q.p.x; apiPos[i * 3 + 1] = q.p.y; apiPos[i * 3 + 2] = q.p.z; apiCol[i * 3] = q.c.r * kd; apiCol[i * 3 + 1] = q.c.g * kd; apiCol[i * 3 + 2] = q.c.b * kd;
+      } else { apiPos[i * 3 + 1] = -9; apiCol[i * 3] = apiCol[i * 3 + 1] = apiCol[i * 3 + 2] = 0; }
+    }
+    apiG.attributes.position.needsUpdate = apiG.attributes.color.needsUpdate = true; apiAda = ada;
+  }
+
+  // ---------- podium ----------
+  // Tiga balok (2 - 1 - 3 dari kiri penonton) di tengah lapangan; meja, bola, dan kedua pemain disembunyikan selama upacara.
+  // Tokoh podium dimuat sendiri (tanpa lengan orang pertama), dipose Gerak.pose seperti pemain di ujung meja (s = 1), lalu
+  // seluruh rangkanya diputar 180° dan dipindah ke atas baloknya: menghadap penonton dan kamera. Medali tergantung di dada; juara mengangkat piala.
+  const POD = [{x: 0, h: .52, z: 0}, {x: -1.02, h: .36, z: .06}, {x: 1.02, h: .24, z: .1}], LEBAR_POD = .96, DALAM_POD = .8;
+  const podium = new THREE.Group(); podium.visible = false; scene.add(podium);
+  const tinggiPodium = (x, z) => { if (Math.abs(z) > DALAM_POD / 2 + .1) return 0; for (const b of POD) if (Math.abs(x - b.x) < LEBAR_POD / 2) return b.h; return 0; };
+  const WARNA_MEDALI = [0xe3b341, 0xc9ced6, 0xc0773d];
+  const mukaPod = POD.map((b, i) => canvasTex(256, 256, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#1d2433'); gr.addColorStop(1, '#0d1119'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#' + WARNA_MEDALI[i].toString(16).padStart(6, '0'); g.fillRect(0, 0, w, 14);
+    g.font = `800 ${150 - i * 10}px "Barlow Condensed", "Arial Narrow", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i + 1), w / 2, h * .56);
+  }));
+  const bahanPod = new THREE.MeshStandardMaterial({color: 0x161c28, roughness: .5, metalness: .2}), atasPod = new THREE.MeshStandardMaterial({color: 0xc9ced8, roughness: .7});
+  POD.forEach((b, i) => {
+    const mf = new THREE.MeshStandardMaterial({map: mukaPod[i], roughness: .45, emissiveMap: mukaPod[i], emissive: 0xffffff, emissiveIntensity: .25});
+    const m = new THREE.Mesh(new THREE.BoxGeometry(LEBAR_POD, b.h, DALAM_POD), [bahanPod, bahanPod, atasPod, bahanPod, mf, bahanPod]);
+    m.position.set(b.x, b.h / 2, b.z); podium.add(m); // tanpa bayangan: peta bayangan lampu utama terlalu kasar untuk bidang sekecil ini
+    const lis = new THREE.Mesh(new THREE.BoxGeometry(LEBAR_POD + .02, .02, DALAM_POD + .02), new THREE.MeshStandardMaterial({color: WARNA_MEDALI[i], metalness: .9, roughness: .3}));
+    lis.position.set(b.x, b.h - .01, b.z); podium.add(lis);
+  });
+  // karpet dan lampu sorot
+  const karpet = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.6), new THREE.MeshStandardMaterial({color: 0x7a1020, roughness: .9})); karpet.rotation.x = -Math.PI / 2; karpet.position.set(0, .012, .6); karpet.receiveShadow = true; podium.add(karpet);
+  const sorot = [-1, 0, 1].map(i => { const l = new THREE.SpotLight(0xfff4e0, 0, 14, .36, .55, 1.2); l.position.set(i * 1.6, 7.5, 3.2); l.target.position.set(POD[[1, 0, 2][i + 1]].x, 1, 0); podium.add(l, l.target); return l; });
+  // piala: cawan bubut emas dengan dua pegangan di atas kaki bertingkat
+  const emas = new THREE.MeshStandardMaterial({color: 0xf0c048, metalness: 1, roughness: .22});
+  const piala = new THREE.Group();
+  const profil = [[0, 0], [.07, 0], [.07, .03], [.05, .035], [.045, .06], [.02, .07], [.016, .12], [.03, .135], [.07, .16], [.085, .21], [.088, .27], [.08, .27], [.075, .215], [.06, .17], [0, .15]].map(([x, y]) => new THREE.Vector2(x, y));
+  piala.add(new THREE.Mesh(new THREE.LatheGeometry(profil, 40), emas));
+  for (const sx of [-1, 1]) { const h = new THREE.Mesh(new THREE.TorusGeometry(.045, .008, 8, 20, Math.PI * 1.2), emas); h.position.set(sx * .085, .215, 0); h.rotation.z = sx > 0 ? -Math.PI * .6 : Math.PI * .6 + Math.PI * .0; if (sx < 0) h.rotation.y = Math.PI; piala.add(h); }
+  const alasPiala = new THREE.Mesh(new THREE.BoxGeometry(.13, .04, .13), new THREE.MeshStandardMaterial({color: 0x1b1b1f, roughness: .4})); alasPiala.position.y = -.02; piala.add(alasPiala);
+  piala.visible = false; scene.add(piala);
+  // medali: koin dengan pita yang tergantung dari leher (V)
+  const medali = WARNA_MEDALI.map((c, i) => {
+    const g = new THREE.Group(), bahan = new THREE.MeshStandardMaterial({color: c, metalness: .75, roughness: .3, emissive: c, emissiveIntensity: .22});
+    const koin = new THREE.Mesh(new THREE.CylinderGeometry(.036, .036, .006, 28), bahan); koin.rotation.x = Math.PI / 2; koin.position.set(0, 0, 0); g.add(koin);
+    const pita = new THREE.MeshStandardMaterial({color: [0xd61f3c, 0x1f5fd6, 0x1f9d55][i], roughness: .8, side: THREE.DoubleSide});
+    for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(.028, .25), pita); p.position.set(sx * .048, .12, -.02); p.rotation.z = sx * -.4; p.rotation.x = -.3; g.add(p); }
+    g.visible = false; scene.add(g); return g;
+  });
+  for (const o of [piala, ...medali]) redam(o);
+  const slot = [null, null, null]; // {T: tokoh, G: Gerak, emo: {jenis, t, o}, id}
+  let upac = null; // {t: waktu sejak mulai, daftar} selama upacara berjalan
+  async function isiSlot(i, d) {
+    if (slot[i]) { slot[i].T.buang(); slot[i] = null; }
+    if (!d) return;
+    let dasar = d.rupa && d.rupa.tokoh || d.id; if (!SERAGAM[dasar]) dasar = 'tamu';
+    const srg = {...SERAGAM[dasar], ...(d.rupa && d.rupa.seragam)}, kunci = upac;
+    try {
+      const T = await muatTokoh(dasar, srg);
+      if (upac !== kunci || !upac) { T.buang(); return; }
+      redam(T.g); scene.add(T.g);
+      slot[i] = {T, G: new Gerak(T, {skala: SKALA_TP, sdf: jarakBat}), o: saluran(), t: Math.random() * 2, hs: d.kidal ? -1 : 1};
+      for (let n = 0; n < 24; n++) posePodium(i, .05); // biar badannya sudah tenang sebelum tampil
+    } catch (e) { console.warn('Tokoh podium gagal dimuat', e); }
+  }
+  const _lk = V3(), _hp = V3(), _bnp = V3(), _wq = new THREE.Quaternion();
+  function posePodium(i, dt) {
+    const S = slot[i]; if (!S) return;
+    const {T, G, o, hs} = S, b = POD[i]; S.t += dt;
+    // gerak: juara mengangkat piala terus; perak dan perunggu bergantian melambai, berterima kasih, dan diam
+    if (i === 0) nilaiEmosi('piala', S.t % EMOSI.piala.d, o, clamp(S.t / .8));
+    else { const urut = i === 1 ? ['lambai', '', 'tepuk', ''] : ['', 'lambai', '', 'tepuk'], d = 2.6, k = Math.floor(S.t / d) % 4; nilaiEmosi(urut[k], S.t % d, o); }
+    // tangan pemukul: piala diangkat di atas kepala, atau menggantung di samping paha
+    if (i === 0) _hp.set(hs * .12, 1.95 + .03 * Math.sin(S.t * 3), TL / 2 + .62); else _hp.set(hs * .1, .78, TL / 2 + .66);
+    muka(1, hs, 0, .2, .55, _bnp);
+    T.g.worldToLocal(_lk.copy(camPos));
+    G.pose({s: 1, hs, pusat: _hp, bn: _bnp, jarak: GENGGAM - .072 + .072 * SKALA_TP, geser: 0, bh: false, balik: 0, ayun: 0, e: {x: 0, y: 0}, look: _lk, play: false, dt, bola: null, emo: o, tegak: 1});
+    // putar 180° dan pindahkan ke atas balok
+    T.g.rotation.set(0, Math.PI, 0); T.g.position.set(b.x + G.st.x, b.h, b.z + G.st.z); T.g.updateMatrixWorld(true);
+    const R = G.R, hn = hs === 1 ? 'R' : 'L', Sd = G.sisi[hn];
+    _wq.setFromRotationMatrix(T.g.matrixWorld);
+    const M = medali[i]; M.visible = true; // medali: di depan dada, ikut putaran dada
+    M.quaternion.copy(_wq).multiply(R.Q[G.i.tb[4]]); M.position.copy(R.X[G.i.tb[4]]).add(P.a.set(0, -.1 * G.u, .175 * G.u).applyQuaternion(R.Q[G.i.tb[4]])); T.g.localToWorld(M.position);
+    if (i === 0) { piala.visible = true; piala.position.copy(R.X[Sd.b.pt]); T.g.localToWorld(piala.position); piala.position.y += .05; piala.rotation.set(0, S.t * .3, 0); }
+  }
+  function upacara(daftar) {
+    upac = daftar ? {t: 0, daftar, n: 0} : null;
+    for (let i = 0; i < 3; i++) isiSlot(i, daftar && daftar[i]);
+    if (!daftar) { for (const m of medali) m.visible = false; piala.visible = false; }
+    else { konfTunda += 700; ledakTunda += 6; }
+  }
+  let ledakTunda = 0, tLedak = 0, tLedakLalu = 0, rayaT = 0;
+
   const api = {
     setQuality,
     get tokoh() { return tokoh; }, // untuk uji otomatis
+    get podium() { return {slot, medali, piala}; },
     setLook, // setLook(sisi, id tokoh): pemain, tamu, cepat, mesin, rina, bayu, dimas, sari, juara
     get quality() { return quality; },
     burst(p, color, n = 16, speed = 1.6) {
@@ -191,6 +345,10 @@ export function createScene(cv) {
     cheer(a) { cheer = Math.max(cheer, a); },
     emosi(k, jenis) { mulaiEmo(k, jenis); }, emo, // paksa satu ekspresi (uji otomatis)
     clearTrail() { hist.length = 0; },
+    tema(c) { arena.tema(c); }, // warna dan tulisan papan LED sesuai kompetisi (null = bawaan)
+    konfeti(n) { konfTunda += n; if (n >= 400) ledakTunda += 4; }, // ditabur di frame berikutnya, di atas pemenang (atau podium); kemenangan besar ditambah kembang api
+    // daftar: [emas, perak, perunggu], tiap butir {id, pemain?, rupa?, kidal?} atau null; null = upacara selesai
+    upacara,
     // F: {D: bola dan fase, bats: {h, g}, views: [{side: 'h'|'g'|'tv', x, y, w, h}], hands: {h, g}, eyes: {h, g}: geseran kepala {x, y} m,
     //     inGame, dt, reduced, anim: {h, g}: true = bat sisi itu digerakkan komputer (diberi animasi ayunan)}
     draw(F) {
@@ -235,6 +393,26 @@ export function createScene(cv) {
       }
       partG.attributes.position.needsUpdate = partG.attributes.color.needsUpdate = true;
       cheer = Math.max(0, cheer - dt); arena.update(dt, waktu, cheer);
+      // ---------- selebrasi dan upacara ----------
+      const podiumOn = !!(F.upacara && upac);
+      podium.visible = podiumOn; meja.visible = !podiumOn;
+      if (!podiumOn) { for (const m of medali) m.visible = false; piala.visible = false; }
+      rayaT = F.rayakan ? rayaT + dt : 0;
+      const Tr = F.rayakan && tokoh[F.rayakan.sisi], fokus = podiumOn ? P.tgt.set(0, 0, .3) : Tr && Tr.G.st ? P.tgt.set(Tr.G.st.x, 0, Tr.G.st.z) : P.tgt.set(0, 0, 0);
+      if (konfTunda > 0) { const n = Math.min(konfTunda, Math.ceil(900 * dt) + 40); konfTunda -= n; taburKonfeti(n, fokus.x, fokus.z, podiumOn ? 2.4 : 1.9, podiumOn ? 1.4 : 1.9); }
+      if (podiumOn) {
+        upac.t += dt;
+        if (upac.t < 7 && !F.reduced) for (const sx of [-1, 1]) for (let j = Math.round(dt * 160); j > 0; j--) // pancuran percik di kedua sisi podium
+          percik(sx * 1.85, .06, .25, (Math.random() - .5) * .5, 3.6 + Math.random() * 1.4, (Math.random() - .5) * .5, Math.random() < .3 ? 0xffffff : 0xffc24a, .7 + Math.random() * .4, .8);
+        if (upac.t > 2 && upac.t > tLedak) { ledakTunda++; tLedak = upac.t + 1.6 + Math.random() * 1.8; } // ledakan berkala sepanjang upacara
+        for (let i = 0; i < 3; i++) posePodium(i, pdt);
+        for (const l of sorot) l.intensity = 90 * halus(clamp(upac.t / 1.2));
+      } else tLedak = 0;
+      if (ledakTunda > 0 && waktu > tLedakLalu + .32 && !F.reduced) {
+        ledakTunda--; tLedakLalu = waktu;
+        ledak(fokus.x + (Math.random() - .5) * 5, 3.4 + Math.random() * 1.6, (podiumOn ? -4.2 : fokus.z) + (Math.random() - .5) * 2.4);
+      }
+      geserKonfeti(dt); geserApi(dt);
       shake *= Math.exp(-14 * dt);
 
       const K = F.kam || KAM0; // bingkai kamera pemain (lihat bidik di physics.js)
@@ -341,7 +519,7 @@ export function createScene(cv) {
         cam.aspect = w / h;
         const pamer = !F.inGame, tv = v.side === 'tv' || pamer, s = v.side === 'h' ? 1 : -1;
         let gx = 0, gy = 0;
-        if (pamer) { // menu: kamera mengitari meja pelan-pelan. Meja dan kedua pemain dipaskan ke bagian layar yang tidak tertutup menu (F.aman, pecahan layar):
+        if (pamer && !podiumOn && !F.rayakan) { // menu: kamera mengitari meja pelan-pelan. Meja dan kedua pemain dipaskan ke bagian layar yang tidak tertutup menu (F.aman, pecahan layar):
           // jarak dan sudut lensa dipilih supaya muat di sana, lalu lensa digeser supaya pusat pandang jatuh di tengah bagian itu
           const A = F.aman || AMAN0, fw = Math.max(.2, A.x1 - A.x0), fh = Math.max(.2, A.y1 - A.y0), sempit = fw * w / h, d = 5.6;
           // bagian bebas yang sempit (layar tegak): kamera tidak mengitari, hanya berayun di belakang ujung meja, supaya meja memanjang menjauhi kamera dan muat
@@ -351,6 +529,22 @@ export function createScene(cv) {
           gx = A.x0 + A.x1 - 1; gy = 1 - A.y0 - A.y1;
         } else if (F.kamera) { // kamera bebas (uji otomatis)
           cam.fov = F.kamera.fov || 30; cam.position.set(...F.kamera.p); cam.lookAt(...F.kamera.l);
+        } else if (podiumOn || F.rayakan) {
+          // upacara: kamera maju pelan dari jauh ke depan podium dan sedikit berayun. Selebrasi: kamera siaran mengitari pemenang dari arah meja.
+          // Bagian layar yang tertutup panel (F.aman) diatasi seperti kamera menu: sudut lensa dipaskan, lensa digeser ke tengah bagian bebas
+          const A = podiumOn ? AMAN_UP : F.aman || AMAN0, fw = Math.max(.2, A.x1 - A.x0), fh = Math.max(.2, A.y1 - A.y0), sempit = fw * w / h;
+          let r, tinggiSetengah, lebarSetengah;
+          if (podiumOn) {
+            const u = halus(clamp(upac.t / 3.5)), a = .16 * Math.sin(upac.t * .23);
+            r = lerp(10, 7, u); tinggiSetengah = 1.4; lebarSetengah = 2;
+            cam.position.set(Math.sin(a) * r, lerp(2.8, 1.9, u), .3 + Math.cos(a) * r); cam.lookAt(0, 1.45, .3);
+          } else {
+            const ss = F.rayakan.sisi === 'h' ? 1 : -1, ph = -.85 * Math.cos(rayaT * .2), u = halus(clamp(rayaT / 2.4));
+            r = lerp(3.8, 2.6, u); tinggiSetengah = 1.05; lebarSetengah = .75;
+            cam.position.set(fokus.x + Math.sin(ph) * r, lerp(1.9, 1.5, u), fokus.z - ss * Math.cos(ph) * r); cam.lookAt(fokus.x, 1.15, fokus.z);
+          }
+          cam.fov = clamp(2 * Math.atan(Math.max(tinggiSetengah / r / fh, lebarSetengah / r / sempit)) * 180 / Math.PI, 18, 80);
+          gx = A.x0 + A.x1 - 1; gy = 1 - A.y0 - A.y1;
         } else if (tv) { // tayangan ulang: kamera siaran dari samping, mengikuti bola sedikit
           cam.fov = 40; cam.position.set(3.9 + .15 * Math.sin(waktu * .5), 2.0, 1.3); cam.lookAt(D.bx * .15, .95, D.bz * .3);
         } else {
@@ -376,8 +570,9 @@ export function createScene(cv) {
         for (const k of ['h', 'g']) {
           const mine = !tv && !F.kamera && k === v.side, T = tokoh[k];
           bats[k].quaternion.copy(mine ? QB[k].fp : QB[k].tp); bats[k].scale.setScalar(mine ? BIG : SKALA_TP);
-          if (T) { T.t.g.visible = !mine; T.a.g.visible = mine; }
-          bayangKaki[k].visible = !!T && !mine && !cfg.shadow;
+          if (T) { T.t.g.visible = !mine && !podiumOn; T.a.g.visible = mine && !podiumOn; }
+          bats[k].visible = bats[k].visible && !podiumOn;
+          bayangKaki[k].visible = !!T && !mine && !cfg.shadow && !podiumOn;
         }
         // bola tembus pandang: di sudut pandang pemain, bola yang tertutup bat atau lengan sendiri tetap terlihat samar
         hantu.visible = live && !tv && !F.kamera && D.bz * s > .2; if (hantu.visible) hantu.position.copy(ball.position);

@@ -27,15 +27,23 @@ export function buatArena(scene) {
   const matras = box(7, .012, 14, S(0xffffff, {map: matrasT, roughness: .78}), 0, .004, 0);
 
   // ---------- papan LED keliling (75 cm) ----------
-  const papanT = canvasTex(2048, 128, (g, w, h) => {
-    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#0f3470'); gr.addColorStop(1, '#081d44'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  // Tulisannya merek + nama kompetisi yang sedang dimainkan, warnanya ikut tema kompetisi (lihat tema() di bawah)
+  const TEMA0 = {a: '#0f3470', b: '#081d44', aksen: '#ff9a3c', judul: ''};
+  let tema = TEMA0;
+  const lukisPapan = (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, tema.a); gr.addColorStop(1, tema.b); g.fillStyle = gr; g.fillRect(0, 0, w, h);
     g.textBaseline = 'middle';
     for (let i = 0; i < 2; i++) { const x = i * 1024;
-      g.fillStyle = '#f7f9fc'; g.font = `700 76px ${FONT}`; g.fillText('TELAPAK', x + 40, h / 2 + 4);
-      g.fillStyle = '#ff9a3c'; g.fillText('OPEN 2026', x + 330, h / 2 + 4);
-      g.fillStyle = 'rgba(255,255,255,.8)'; g.font = `600 40px ${FONT}`; g.fillText('TENIS MEJA TANPA BAT', x + 660, h / 2 + 4); }
-  }, {repeat: [1, 1]});
-  const papanM = (rep) => { const t = papanT.clone(); t.repeat.set(rep, 1); t.needsUpdate = true; return [S(0x0a1326), S(0x0a1326), S(0x0a1326), S(0x0a1326), 0, 0].map((m, i) => m || new THREE.MeshStandardMaterial({map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .55, roughness: .4})); };
+      g.fillStyle = '#f7f9fc'; g.font = `700 76px ${FONT}`; g.fillText('MUSVAMOS', x + 40, h / 2 + 4);
+      const w1 = g.measureText('MUSVAMOS').width;
+      g.fillStyle = tema.aksen; g.fillText('PINGPONG', x + 64 + w1, h / 2 + 4);
+      const x2 = x + 100 + w1 + g.measureText('PINGPONG').width, sisa = x + 1000 - x2, j = (tema.judul || '').toUpperCase();
+      g.fillStyle = 'rgba(255,255,255,.82)'; let f = 44; g.font = `600 ${f}px ${FONT}`;
+      while (f > 22 && g.measureText(j).width > sisa) g.font = `600 ${--f}px ${FONT}`;
+      g.fillText(j, x2, h / 2 + 4); }
+  };
+  const papanT = canvasTex(2048, 128, lukisPapan, {repeat: [1, 1]}), papanTs = [];
+  const papanM = (rep) => { const t = papanT.clone(); t.repeat.set(rep, 1); t.needsUpdate = true; papanTs.push(t); return [S(0x0a1326), S(0x0a1326), S(0x0a1326), S(0x0a1326), 0, 0].map((m, i) => m || new THREE.MeshStandardMaterial({map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .55, roughness: .4})); };
   const led = [];
   for (const x of [-3.5, 3.5]) { const m = papanM(2), b = box(.06, .75, 14, [m[4], m[5], m[0], m[1], m[2], m[3]], x, .375, 0); led.push(b); }
   for (const z of [-7, 7]) led.push(box(7.06, .75, .06, papanM(1), 0, .375, z));
@@ -94,13 +102,13 @@ export function buatArena(scene) {
     l.add(new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.75), layarM));
     const b = new THREE.Mesh(new THREE.BoxGeometry(5.85, 2, .12), besi); b.position.z = -.08; l.add(b);
   }
-  let kunci = '';
+  let kunci = '', skorLalu = null;
   function skor(D) {
-    const k = [D.nh, D.ng, D.sl, D.sr, D.srv, D.mode].join('|');
-    if (k === kunci || D.sl === undefined) return; kunci = k;
+    const k = [D.nh, D.ng, D.sl, D.sr, D.srv, D.mode, tema.judul].join('|');
+    if (k === kunci || D.sl === undefined) return; kunci = k; skorLalu = D;
     const g = kv.getContext('2d'), w = kv.width, h = kv.height;
     g.fillStyle = '#060a12'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#ff9a3c'; g.font = `700 44px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TELAPAK OPEN 2026', w / 2, 40);
+    g.fillStyle = '#ff9a3c'; g.font = `700 44px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(tema === TEMA0 ? 'MUSVAMOS PINGPONG' : (tema.judul || '').toUpperCase(), w / 2, 40);
     g.fillStyle = '#1b2640'; g.fillRect(40, 78, w - 80, 3);
     const baris = (x, nama, n, warna, srv) => {
       g.fillStyle = warna; g.fillRect(x - 200, 262, 400, 10);
@@ -108,11 +116,11 @@ export function buatArena(scene) {
       g.font = `600 44px ${FONT}`; g.fillStyle = '#c9d3e6'; g.fillText((nama || '').toUpperCase().slice(0, 14) + (srv ? '  ●' : ''), x, 292);
     };
     const lat = D.mode === 'latihan';
-    baris(w * .27, D.nh || 'Kamu', D.sl, '#2f7de1', !lat && D.srv === 'h'); baris(w * .73, D.ng || 'Lawan', D.sr, '#dc2626', !lat && D.srv === 'g');
+    baris(w * .27, D.nh || '', D.sl, '#2f7de1', !lat && D.srv === 'h'); baris(w * .73, D.ng || '', D.sr, '#dc2626', !lat && D.srv === 'g');
     g.fillStyle = '#56627a'; g.font = `700 90px ${FONT}`; g.fillText(':', w / 2, 160);
     skorT.needsUpdate = true;
   }
-  skor({nh: 'Kamu', ng: 'Lawan', sl: 0, sr: 0});
+  skor({nh: '', ng: '', sl: 0, sr: 0});
 
   // ---------- peta lingkungan sendiri (tanpa modul tambahan): aula gelap dengan panel lampu di atas dan pantulan lantai merah ----------
   function lingkungan(renderer) {
@@ -130,6 +138,14 @@ export function buatArena(scene) {
   let sorak = 0;
   return {
     key, hemi, fill, rim, matras, lingkungan, skor,
+    // tema kompetisi: {a, b: warna latar papan LED (gradasi), aksen, judul}; null = bawaan
+    tema(c) {
+      const baru = c ? {...TEMA0, ...c} : TEMA0;
+      if (JSON.stringify(baru) === JSON.stringify(tema)) return;
+      tema = baru; const cv = papanT.image; lukisPapan(cv.getContext('2d'), cv.width, cv.height);
+      papanT.needsUpdate = true; for (const t of papanTs) t.needsUpdate = true;
+      kunci = ''; if (skorLalu) skor(skorLalu);
+    },
     tanpaBayangan: [aula, ...kerucut.children, ...bagian],
     // cfg: tingkat grafis. Kerucut cahaya hanya di tingkat realistis; penonton tidak membuat bayangan.
     tingkat(cfg) { kerucut.visible = !!cfg.kabut; sinarM.opacity = cfg.post ? .004 : .011; // pasca-proses menjumlah cahaya sebelum tone mapping, jadi kabut harus lebih tipis

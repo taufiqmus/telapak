@@ -73,3 +73,45 @@ export function ambience(aktif, ramai = 0) {
   gumam.aktif = aktif; gumam.vol = vol;
   gumam.g.gain.setTargetAtTime(on ? vol : 0, ac.currentTime, .6);
 }
+
+// ---------- selebrasi ----------
+// Tiupan "brass" sintetis: dua gergaji sedikit tak selaras lewat lowpass yang membuka di awal (serangan bibir), vibrato halus di nada panjang
+function brass(f, at, dur, vol = .12, pan = 0) {
+  const t = ac.currentTime + at, g = ac.createGain(), lp = ac.createBiquadFilter();
+  lp.type = 'lowpass'; lp.Q.value = 1.2; lp.frequency.setValueAtTime(f * 1.2, t); lp.frequency.exponentialRampToValueAtTime(f * 6, t + .06); lp.frequency.exponentialRampToValueAtTime(f * 3.2, t + dur);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .03); g.gain.setTargetAtTime(vol * .7, t + .08, .15); g.gain.setTargetAtTime(.0001, t + dur - .06, .05);
+  const vib = ac.createOscillator(), vg = ac.createGain(); vib.frequency.value = 5.2; vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(dur > .5 ? f * .006 : 0, t + Math.min(.4, dur));
+  vib.connect(vg);
+  for (const d of [-4, 4]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = d; vg.connect(o.frequency); o.connect(lp); o.start(t); o.stop(t + dur + .3); }
+  vib.start(t); vib.stop(t + dur + .3);
+  lp.connect(g); keluar(g, pan, 1.3);
+}
+// timpani: dentum rendah bernada yang turun sedikit + pukulan derau
+function timpani(f, at, vol = .5) { tone(f, 1.1, vol, 'sine', at, .92); noise(180, .8, .18, vol * .5, at, .002, 0, 'lowpass'); }
+// Menang: fanfare naik C-E-G-C. Besar (juara): lebih panjang, akor penuh, dan timpani
+export function sFanfare(besar = false) {
+  if (!ok()) return;
+  if (!besar) { [[523, 0, .14], [659, .13, .14], [784, .26, .14], [1047, .4, .7]].forEach(([f, a, d]) => brass(f, a, d, .11)); [523, 659].forEach(f => brass(f, .4, .7, .06)); timpani(98, .4, .35); return; }
+  const n = [[392, 0, .16], [523, .16, .16], [659, .32, .16], [784, .48, .42], [659, .92, .16], [784, 1.08, 1.5]];
+  n.forEach(([f, a, d]) => brass(f, a, d, .12));
+  [262, 330, 392, 523].forEach((f, i) => brass(f, 1.08, 1.5, .055, (i - 1.5) * .3));
+  for (let i = 0; i < 8; i++) timpani(98, .9 + i * .03, .08 + i * .02);
+  timpani(65, 1.08, .55);
+}
+// Kalah: tiga nada turun yang pelan dan redup
+export function sKalah() { if (!ok()) return; [[392, 0], [349, .28], [311, .56]].forEach(([f, a], i) => tone(f, i === 2 ? .9 : .32, .13, 'triangle', a, .97)); }
+// Upacara podium: frase lagu kemenangan yang megah (melodi + akor + bas), timpani, dan dentum kembang api di kejauhan
+export function sUpacara() {
+  if (!ok()) return;
+  const b = .36, mel = [[392, 0, 1], [523, 1, 1.5], [494, 2.5, .5], [523, 3, 1], [659, 4, 1], [587, 5, 1], [523, 6, .5], [587, 6.5, .5], [659, 7, 1], [784, 8, 3]];
+  mel.forEach(([f, a, d]) => brass(f, a * b, d * b, .11));
+  const akor = [[[262, 330, 392], 0, 4], [[220, 262, 349], 4, 2], [[196, 247, 294], 6, 2], [[262, 330, 392], 8, 3]];
+  for (const [ff, a, d] of akor) ff.forEach((f, i) => brass(f, a * b, d * b, .045, (i - 1) * .4));
+  [131, 131, 110, 98, 131].forEach((f, i) => tone(f, 1.2, .2, 'triangle', [0, 2, 4, 6, 8][i] * b, .98));
+  for (const a of [0, 4, 8]) timpani(98, a * b, .4);
+  for (let i = 0; i < 10; i++) timpani(98, 7.4 * b + i * .035, .06 + i * .02);
+  for (let i = 0; i < 6; i++) { // kembang api di kejauhan: dentum lalu gemeretak
+    const a = 1.2 + i * .9 + Math.random() * .4; noise(90, .7, .7, .3, a, .005, Math.random() * 1.2 - .6, 'lowpass');
+    for (let j = 0; j < 14; j++) noise(3000 + Math.random() * 3000, 2, .02, .04, a + .15 + Math.random() * .6, .001, Math.random() * 2 - 1);
+  }
+}
