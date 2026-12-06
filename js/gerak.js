@@ -9,6 +9,7 @@
 // Sumbu tokoh di pose diam: +y atas, +z depan, +x kiri tokoh. Rotasi dunia tulang = putaran dari pose diam (lihat Rangka di tokoh.js).
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
 import {TL, BR, clamp} from './physics.js';
+import {saluran} from './emosi.js';
 import {kulitJari, rancangGenggam} from './genggam.js';
 
 const V = () => new THREE.Vector3(), Q4 = () => new THREE.Quaternion();
@@ -89,7 +90,9 @@ export const SENDI = {
 const PEGANG = {sudut: .785, angkat: -.026, pusat: [.088, .019], kulit: .0175, gagang: .0115};
 // Orang pertama: letak bahu (meter ruang lengan) relatif kamera, dan seberapa jauh tangan dari bahu (bagian dari panjang lengan) sebelum badan ikut condong
 // Arah [ke luar, atas, maju]: lengan bawah saat forehand dan backhand, lengan bawah tangan bebas, dan lengan atas (bahu -> siku). turun: jarak bahu di bawah tepi layar
-export const FP = {lb: [[.72, .58, .4], [-.82, .52, .25]], bebas: [-.55, .5, .7], la: [.1, -.15, .98], turun: .08, w: 1.5, miring: [.55, -.6], wm: .5};
+// badan: letak bahu badan relatif kamera [ke luar, atas, ke belakang]: ke sanalah potongan lengan disambung, jadi lengan tidak pernah berakhir di dalam layar
+export const FP = {lb: [[.72, .58, .4], [-.82, .52, .25]], bebas: [-.55, .5, .7], la: [.1, -.15, .98], turun: .08, w: 1.5, miring: [.55, -.6], wm: .5, badan: [.2, -.22, .03]};
+const E0 = saluran(), RAHANG = .4; // tanpa ekspresi; sudut rahang terbuka penuh (rad)
 const TEKNIK = [.6, -.9]; // putaran lengan atas yang khas: forehand lengan bawah ke luar, backhand ke dalam (menyilang perut)
 const BATAS = 14; // bobot pelanggaran batas: jauh di atas rasa tidak nyaman, jadi batas hanya dilewati bila tidak ada sikap lain
 const luar = (v, lo, hi) => v < lo ? lo - v : v > hi ? v - hi : 0;
@@ -326,7 +329,8 @@ export class Gerak {
 
   // Satu frame. I: {s: +1 sisi h / -1 sisi g, hs: +1 kanan / -1 kidal, pusat: pusat bilah, bn: arah muka forehand bilah, jarak: pusat bilah -> genggaman,
   //   geser: putaran bilah tambahan (roll pemain), bh: backhand, ayun: fase ayunan -1 (ancang-ancang) .. 0 (kontak) .. 1 (lanjutan) untuk bat komputer,
-  //   e: geseran kepala, look: titik yang ditatap, play, dt, bola: {pos, pegang, lempar} saat servis sisi ini, menang: -1|0|1 (reaksi poin)}
+  //   e: geseran kepala, look: titik yang ditatap, play, dt, bola: {pos, pegang, lempar} saat servis sisi ini, menang: -1|0|1 (reaksi poin sederhana),
+  //   emo: saluran ekspresi dari emosi.js (menggantikan 'menang')}
   // Sesudahnya this.bu[sisi tangan] = arah gagang -> ujung bilah yang dipilih.
   pose(I) {
     const R = this.R, P = this.P, u = this.u, s = I.s, hs = I.hs, dt = I.dt, base = s === 1 ? PI : 0, hand = I.pusat;
@@ -346,7 +350,9 @@ export class Gerak {
     const rx = (hand.x - st.x) * s, fz = -(hand.z - st.z) * s; // bat relatif badan: kanan pemain, ke depan
     const low = clamp((1.02 - hand.y) / .4), far = clamp((fz - .35) / .5), sp = Math.hypot(st.vx, st.vz);
     const bob = I.play ? .01 * Math.sin(this.t * 9) : .004 * Math.sin(this.t * 1.7);
-    st.pump += ((I.menang > 0 ? 1 : 0) - st.pump) * ease(dt, I.menang > 0 ? 9 : 4); st.lesu += ((I.menang < 0 ? 1 : 0) - st.lesu) * ease(dt, 4);
+    // ekspresi (lihat emosi.js): saluran gerak yang ditumpangkan di atas sikap dasar. Tanpa I.emo: reaksi sederhana dari I.menang
+    const E = I.emo || E0, pumpT = I.emo ? E.pump : I.menang > 0 ? 1 : 0, lesuT = I.emo ? E.lesu : I.menang < 0 ? 1 : 0;
+    st.pump += (pumpT - st.pump) * ease(dt, pumpT > st.pump ? 9 : 4); st.lesu += (lesuT - st.lesu) * ease(dt, 4);
     st.hip += (this.H0 * (.87 - .08 * low - .02 * clamp(sp / 2) + .05 * st.pump + .03 * st.lesu - .035 * Math.max(0, -ay) + .012 * Math.max(0, ay)) + Math.min(0, I.e.y) * .6 + bob - st.hip) * ease(dt, 10);
     st.lean += (.32 + .24 * far + .22 * low - .14 * st.pump + .1 * st.lesu + .05 * Math.max(0, -ay) - st.lean) * ease(dt, 10);
     st.yaw += (clamp(-Math.atan2(rx, Math.max(.1, fz)) * (I.bh ? .75 : .5) + hs * sisiAyun * ay * (ay < 0 ? .5 : .42), -1.15, 1.15) - st.yaw) * ease(dt, 16); // + = putar ke kiri pemain
@@ -354,12 +360,13 @@ export class Gerak {
     const napas = Math.sin(this.t * (I.play ? 3.2 : 1.9)) * .012;
     const tubuh = () => {
       const Qa = this.Qt.akar;
-      rotY(base + st.yaw * .35, Qa);
+      const yawB = st.yaw + E.yaw, lean = st.lean + E.lean, roll = st.roll + E.roll;
+      rotY(base + yawB * .35, Qa);
       P.d.set(this.akar0.x, 0, this.akar0.z).applyQuaternion(Qa); // pangkal tulang akar sedikit di belakang garis badan
-      R.mulai(P.tgt.set(st.x + P.d.x, st.hip, st.z + P.d.z), _q.copy(Qa).multiply(_r.setFromAxisAngle(AX, st.lean * .32)));
+      R.mulai(P.tgt.set(st.x + P.d.x, st.hip + this.H0 * E.hip + E.lompat, st.z + P.d.z), _q.copy(Qa).multiply(_r.setFromAxisAngle(AX, lean * .32)));
       const fy = [.12, .32, .58, .82, 1], fl = [.45, .6, .76, .9, 1];
       for (let k = 0; k < 5; k++) {
-        rotY(base + st.yaw * (.35 + .65 * fy[k]), _q).multiply(_r.setFromAxisAngle(AX, st.lean * fl[k] + (k > 2 ? napas : 0))).multiply(_t.setFromAxisAngle(AZ, st.roll * fl[k]));
+        rotY(base + yawB * (.35 + .65 * fy[k]), _q).multiply(_r.setFromAxisAngle(AX, lean * fl[k] + (k > 2 ? napas : 0))).multiply(_t.setFromAxisAngle(AZ, roll * fl[k]));
         R.set(this.i.tb[k], _q);
       }
       this.Qt.dada.copy(R.Q[this.i.tb[4]]);
@@ -389,25 +396,30 @@ export class Gerak {
     const Qb = this.Qt.tbebas, B = I.bola, shf = R.pangkal(Sf.b.la1);
     let bentuk = JARI.santai;
     const Wb = P.tgt, pegang = !!(B && B.pegang);
-    st.tinju += ((st.pump > .3 ? 1 : 0) - st.tinju) * ease(dt, 10);
+    st.tinju += ((!I.emo && st.pump > .3 ? 1 : 0) - st.tinju) * ease(dt, 10);
     st.pg += ((pegang ? 1 : 0) - st.pg) * ease(dt, pegang ? 14 : 9);
     // posisi istirahat: siku menggantung di samping badan, lengan bawah ke depan, tangan setinggi pinggang; ikut putaran badan dan mengimbangi ayunan
     Wb.set(hs * (.27 - .08 * st.pump) * u, -(.27 - .5 * st.pump + .05 * ay * sisiAyun) * u, (.2 + .02 * st.pump - .08 * ay * sisiAyun) * u).applyQuaternion(rotY(base + st.yaw * .6, _q)).add(R.X[tb[4]]);
+    if (E.wB > 0) Wb.lerp(_b.set(hs * E.B[0] * u, E.B[1] * u, E.B[2] * u).applyQuaternion(rotY(base + (st.yaw + E.yaw) * .8, _q)).add(R.X[tb[4]]), E.wB); // ekspresi: kepalan, tangan di kepala, dan lain-lain
     if (pegang) { st.bx = B.pos.x; st.by = B.pos.y; st.bz = B.pos.z; st.angkat = 0; }
     else if (B && B.lempar && st.angkat !== undefined) { // ikut naik sebentar setelah melepas bola, lalu turun
       st.angkat = Math.min(1, (st.angkat || 0) + dt * 3.2);
       const k = Math.sin(Math.min(1, st.angkat * 1.6) * PI) * (1 - st.angkat * .4);
       Wb.lerp(_b.set(st.bx, st.by + .1, st.bz), clamp(k));
     }
-    ik(shf, Wb, Sf.la, Sf.lb, P.pole.set(-s * hs * .55, -1, s * .45), P.el, P.en);
+    P.pole.set(-s * hs * .55, -1, s * .45);
+    if (E.siku && E.wB > 0) P.pole.lerp(_b.set(hs * E.siku[0], E.siku[1], E.siku[2]).applyQuaternion(rotY(base + st.yaw * .8, _q)), E.wB);
+    ik(shf, Wb, Sf.la, Sf.lb, P.pole, P.el, P.en);
     // tangan lurus dengan lengan bawah (pergelangan netral); putaran lengan bawah diukur dari engsel siku, jadi selalu dalam batas sendinya:
     // jempol di atas-dalam, telapak sedikit ke bawah
     L.u.subVectors(P.el, shf).normalize(); L.f.subVectors(P.en, P.el).normalize();
     L.m.crossVectors(L.u, L.f).normalize().multiplyScalar(Sf.sg); L.p.crossVectors(L.f, L.m).multiplyScalar(Sf.sg);
-    const pr = .55 - .35 * st.pump;
+    let pr = .55 - .35 * st.pump;
+    if (E.pr !== null && E.wB > 0) pr += (E.pr - pr) * E.wB;
     L.n.copy(L.m).multiplyScalar(Math.cos(pr)).addScaledVector(L.p, Math.sin(pr));
     arahkan(Sf.Fdatar, L.f, L.n, _t);
     if (st.tinju > .5) bentuk = JARI.kepal;
+    if (E.wB > .4) bentuk = JARI[E.bentuk] || JARI.santai;
     if (st.pg > .002) { // memegang bola servis: telapak terbuka menghadap atas di bawah bola; sikapnya dicari pemecah yang sama, lalu dibaurkan dari posisi istirahat
       const Tb = this.Tb, k = halus(clamp(st.pg));
       if (st.pg < .05 && pegang) this.ls[fn].baru = true;
@@ -437,6 +449,7 @@ export class Gerak {
         angkat = Math.sin(f.t * Math.PI) * clamp(.03 + jauh * .12, .03, .08); ujung = Math.sin(f.t * Math.PI) * .25;
       }
       const hip = R.pangkal(S.b.pa1);
+      if (E.lompat > 0) { angkat += E.lompat * .82; ujung += Math.min(.7, E.lompat * 5); } // melompat: telapak ikut terangkat, ujung kaki menunjuk ke bawah
       P.an.set(f.x, S.mataKaki + angkat, f.z);
       P.pole.set(side * .35, 0, 1).applyQuaternion(Qa);
       ik(hip, P.an, S.lp, S.lt, P.pole, P.kn, P.en);
@@ -452,13 +465,13 @@ export class Gerak {
     st.look.lerp(I.look, ease(dt, 12));
     const mata = R.titik(this.i.kepala, this.mataT, _a); // posisi mata menurut pose frame lalu (cukup dekat)
     _b.subVectors(st.look, mata).applyQuaternion(_q.copy(Qd).invert()).normalize();
-    const yaw = clamp(Math.atan2(_b.x, _b.z), -1.1, 1.1), pitch = clamp(Math.asin(clamp(_b.y, -1, 1)) - .35 * st.lesu, -.8, .6);
+    const yaw = clamp(Math.atan2(_b.x, _b.z) + hs * E.toleh, -1.1, 1.1), pitch = clamp(Math.asin(clamp(_b.y, -1, 1)) - .35 * st.lesu + E.pitch, -.8, .75);
     const bagi = [[this.i.leher[0], .28], [this.i.leher[1], .56], [this.i.kepala, .9]];
     for (const [bi, k] of bagi) R.set(bi, _q.copy(Qd).multiply(_r.setFromAxisAngle(AY, yaw * k)).multiply(_t.setFromAxisAngle(AX, -pitch * k)));
     const Qk = this.Qt.kepala.copy(R.Q[this.i.kepala]);
-    R.set(this.i.rahang, Qk);
+    R.set(this.i.rahang, E.rahang > 0 ? _q.copy(Qk).multiply(_r.setFromAxisAngle(AX, RAHANG * E.rahang)) : Qk);
     this.kedip -= dt; if (this.kedip < -.14) this.kedip = 1.8 + Math.random() * 3.6;
-    const tutup = this.kedip < 0 ? Math.sin(-this.kedip / .14 * Math.PI) : 0;
+    const tutup = Math.max(this.kedip < 0 ? Math.sin(-this.kedip / .14 * Math.PI) : 0, .9 * E.sipit);
     for (const sd of ['L', 'R']) {
       const b = this.sisi[sd].b;
       R.set(b.mata, _q.copy(Qk).multiply(_r.setFromAxisAngle(AY, yaw * .1)).multiply(_t.setFromAxisAngle(AX, -pitch * .1)));
@@ -470,7 +483,7 @@ export class Gerak {
   // Orang pertama: hanya lengan yang tampil. Badannya tidak digambar tetapi tetap ada: bahu menempel di bawah kepala (= kamera), dada condong ke meja,
   // dan lengan dicari dengan pemecah yang sama dengan tokoh utuh. Bila bat di luar jangkauan, badan ikut condong atau melangkah (bahu bergeser) di bawah tepi layar.
   // I: {s, hs, pusat, bn, jarak, geser, kam: posisi kamera, bawah: normal bidang tepi bawah layar (menunjuk ke dalam layar), dt,
-  //     bebas: {pos, r} | null = tangan bebas menadah bola servis}. Semua dalam ruang lengan (dunia / BIG).
+  //     bebas: {pos, r, kepal} | null = tangan bebas menadah bola servis (kepal: kepalan selebrasi)}. Semua dalam ruang lengan (dunia / BIG).
   poseLengan(I) {
     const R = this.R, P = this.P, s = I.s, hs = I.hs, hn = hs === 1 ? 'R' : 'L', fn = hs === 1 ? 'L' : 'R', base = s === 1 ? PI : 0, dt = I.dt;
     const Q = rotY(base, this.Qt.dada);
@@ -480,7 +493,7 @@ export class Gerak {
     const satu = (sd, T, sx, out) => { // sx: arah x dunia sisi lengan ini
       const S = this.sisi[sd], b = S.b, f = fp[sd], maxR = S.la + S.lb;
       // tulang selangka dilepas dari badan dan ditaruh supaya pangkal lengan atas ada di titik bahu
-      const taruh = sh => { _b.subVectors(R.kepala[b.la1], R.kepala[b.kl]).applyQuaternion(Q); R.taruh(b.kl, _c.copy(sh).sub(_b)); R.set(b.kl, Q); R.set(b.bh, Q); };
+      const taruh = sh => { _b.subVectors(R.kepala[b.la1], R.kepala[b.kl]).applyQuaternion(Q); R.lekat(b.bh); R.taruh(b.kl, _c.copy(sh).sub(_b)); R.set(b.kl, Q); R.set(b.bh, Q); };
       taruh(f.sh);
       this.siapRaih(sd, T, Q); this._psi(this.ls[sd].psi + (T.geser || 0)); // pergelangan menurut putaran bilah frame lalu
       // Siku ditaruh di bawah-samping tangan menurut arah lengan bawah yang khas, bahu di belakang-bawahnya dan selalu di bawah tepi layar.
@@ -494,6 +507,17 @@ export class Gerak {
       taruh(f.sh);
       this.raih(sd, T, Q, dt, out);
       this.lengan(sd, P.el, P.en, out, this.pas[sd]);
+      // sambungan ke badan: tulang selangka (pemegang cincin ujung tabung, lihat tokoh.js) pindah ke bahu badan di bawah-samping kamera, di luar layar;
+      // cincinnya menghadap balik ke potongan lengan. Tulang bahu dilepas dulu supaya lengannya sendiri tidak ikut pindah
+      const pt = this.tokoh.ujung && this.tokoh.ujung[sd];
+      if (pt) {
+        const cA = R.titik(b.la1, pt, _w1), D = _w2.set(sx * FP.badan[0], FP.badan[1], s * FP.badan[2]).multiplyScalar(this.u).add(I.kam).sub(cA);
+        const pj = D.length() || 1e-6; D.divideScalar(pj);
+        _s1.copy(S.u0).applyQuaternion(R.Q[b.la1]).negate(); // arah potongan menghadap (siku -> bahu)
+        const Qk = this.Qt.c.setFromUnitVectors(_s1, D).multiply(R.Q[b.la1]);
+        _c.copy(pt).sub(R.kepala[b.kl]).applyQuaternion(Qk); _b.copy(cA).addScaledVector(D, Math.max(pj, .06 * this.u)).sub(_c);
+        _s1.copy(R.X[b.bh]); R.taruh(b.kl, _b); R.set(b.kl, Qk); R.taruh(b.bh, _s1);
+      }
     };
     const Th = this.Th; Th.C.copy(I.pusat); Th.bn.copy(I.bn); Th.jarak = I.jarak; Th.geser = I.geser || 0; Th.badan = null;
     // arah lengan bawah yang khas dilihat dari mata pemain: forehand hampir tegak dari bawah, backhand menyilang dari sisi tangan pemukul
@@ -507,9 +531,11 @@ export class Gerak {
     if (I.bebas) {
       const Sf = this.sisi[fn], B = I.bebas, Tb = this.Tb;
       if (!this.bebasLalu) { this.ls[fn].baru = true; fp[fn].baru = true; }
-      Tb.C.set(B.pos.x, B.pos.y - (B.r || BR) * 1.05, B.pos.z); Tb.bn.set(s * hs * .28, 1, s * .12).normalize(); Tb.jarak = 0; Tb.tel = Sf.kDatar; Tb.badan = null; fpB.f.set(s * hs * -FP.bebas[0], FP.bebas[1], -s * FP.bebas[2]).normalize(); fpB.w = FP.w * 2.5; Tb.fp = fpB; Tb.wpsi = 0; // telapak sedikit miring ke dalam: tidak perlu memutar lengan bawah sampai habis
+      Tb.C.set(B.pos.x, B.pos.y - (B.r || BR) * 1.05, B.pos.z); Tb.jarak = 0; Tb.tel = Sf.kDatar; Tb.badan = null;
+      if (B.kepal) Tb.bn.set(s * hs * .35, .2, s).normalize(); else Tb.bn.set(s * hs * .28, 1, s * .12).normalize(); // kepalan selebrasi: telapak menghadap pemain; bola servis: telapak ke atas
+      fpB.f.set(s * hs * -FP.bebas[0], FP.bebas[1], -s * FP.bebas[2]).normalize(); fpB.w = FP.w * 2.5; Tb.fp = fpB; Tb.wpsi = 0; // telapak sedikit miring ke dalam: tidak perlu memutar lengan bawah sampai habis
       satu(fn, Tb, -s * hs, this.Qt.tbebas);
-      this.jari(fn, this.Qt.tbebas, JARI.datar, dt);
+      this.jari(fn, this.Qt.tbebas, B.kepal ? JARI.kepal : JARI.datar, dt);
     }
     this.bebasLalu = !!I.bebas;
     R.selesai();

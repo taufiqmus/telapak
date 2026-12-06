@@ -72,12 +72,14 @@
   .panel p{margin:8px 0 16px}
   .panel .sek{font:600 13px/1 Barlow,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#9aa1ad;margin:20px 0 8px}
   .tumpuk{display:grid;gap:8px}
-  .kisi3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+  .kisi3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}.kisi3.kar{grid-template-columns:1.45fr 1fr 1fr}
   .baris{display:flex;gap:8px;margin:10px 0}.baris>*{flex:1;min-width:0}
   .online{display:grid;grid-template-columns:auto 1fr auto;gap:8px;margin-top:8px}
   .online input{min-width:0;text-align:center;letter-spacing:.2em;font-variant-numeric:tabular-nums}
   button.besar{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:14px 18px;text-align:left;font-size:22px}
   button.besar small{font-weight:500;font-size:14px;opacity:.9}
+  button.dua{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;padding:5px 12px;text-align:left;line-height:1.15;min-width:0}
+  button.dua small{font-weight:500;font-size:12.5px;opacity:.85;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .daftar{display:grid;gap:8px;margin-top:10px}.daftar button{display:flex;align-items:center;gap:10px;text-align:left}
   .kaki{display:flex;justify-content:space-between;gap:8px;margin-top:16px;padding-top:10px;border-top:1px solid #ffffff14}
   label.f{display:flex;flex-direction:column;gap:6px;font-size:14px;color:#c9ced8;margin:0 0 12px}
@@ -117,6 +119,15 @@
   #stDl dt{font-size:13px}#stDl dd{font:700 28px/1.1 "Barlow Condensed","Arial Narrow",sans-serif}
   #achL{list-style:none;padding:0;margin:0 0 18px;display:grid;gap:6px}#achL li{padding:8px 12px;border-radius:10px;background:#0d0f13;opacity:.5}#achL li.buka{opacity:1;box-shadow:inset 3px 0 0 #facc15}#achL span{display:block;font-size:13.5px;color:#aab0bc}
   .panel h3{font-size:20px;margin:18px 0 8px}
+  #bagan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 8px;margin:0 0 14px}
+  #bagan .kpl{font:600 12px/1 Barlow,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#9aa1ad}
+  #bagan .kol{display:flex;flex-direction:column;justify-content:space-around;gap:6px}
+  .laga{background:#0d0f13;border-radius:9px;padding:3px 8px;font-size:14px;box-shadow:inset 0 0 0 1px #ffffff14}
+  .laga div{display:flex;justify-content:space-between;gap:6px;line-height:1.55;color:#c9ced8}.laga span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .laga .mng{color:var(--garis);font-weight:600}.laga .klh{opacity:.5}.laga .aku{color:var(--bola)}.laga b{font-variant-numeric:tabular-nums}
+  .laga.kini{box-shadow:inset 0 0 0 2px var(--karet)}
+  #kLawan{display:grid;gap:2px;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#0d0f13}#kLawan b{font-size:18px}#kLawan .ket{margin:2px 0 0}
+  #kLatih button{font-size:15px;padding:6px 8px;min-height:40px}
 
   /* ---------- tombol ikon saat main ---------- */
   #tools button{width:44px;padding:0;display:grid;place-items:center;background:#15171bcc;backdrop-filter:blur(6px);box-shadow:inset 0 0 0 1px #ffffff1a}
@@ -151,7 +162,7 @@
     <label class="f">Nama pemain atau tim<input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Contoh: Tim Garuda…"></label>
     <div class="opsi"><span class="lbl" id="ctrlL">Kontrol</span><select id="ctrl" class="seg" aria-labelledby="ctrlL"><option value="kamera" data-short="Kamera">Kamera: telapak tangan</option><option value="mouse" data-short="Mouse / sentuh">Mouse atau sentuh</option></select></div>
     <button class="utama besar" id="cpu">Lawan komputer<small id="ringkas"></small></button>
-    <div class="kisi3"><button id="kar">Karier</button><button id="lat">Latihan</button><button id="tut">Tutorial</button></div>
+    <div class="kisi3 kar"><button class="dua" id="kar">Karier<small id="karK"></small></button><button id="lat">Latihan</button><button id="tut">Tutorial</button></div>
     <h3 class="sek">Main bersama</h3>
     <div class="tumpuk"><button id="duo">Berdua, satu kamera</button></div>
     <div class="online"><button id="host">Buat room</button><input id="code" aria-label="Kode room 4 digit" placeholder="Kode" maxlength="4" inputmode="numeric" autocomplete="off"><button id="join">Gabung</button></div>
@@ -184,7 +195,7 @@
         <div class="opsi"><span class="lbl" id="gfxL">Grafis</span><select id="gfx" class="seg" aria-labelledby="gfxL"><option value="rendah">Rendah</option><option value="sedang" selected>Sedang</option><option value="tinggi">Tinggi</option><option value="ultra" data-short="Ultra">Ultra: sangat realistis</option></select><p class="ket" id="gfxK"></p></div>
         <label class="f">Jarak kamera<input type="range" id="kam" min="-1" max="1" step="0.1" value="0" aria-describedby="kamK"></label>
         <p class="ket">Kiri lebih dekat, kanan lebih jauh. Tengah = otomatis menurut bentuk layar. <span id="kamK"></span></p>
-        <label class="c"><span>Tayangan ulang<small>Reli panjang dan smash diputar ulang pelan.</small></span><input type="checkbox" id="replay" checked></label>
+        <label class="c"><span>Tayangan ulang<small>Reli panjang dan smash diputar ulang pelan.</small></span><input type="checkbox" id="replay"></label>
         <label class="c"><span>Suara</span><input type="checkbox" id="sound" checked></label>
       </fieldset>
       <details><summary>Lanjutan</summary><label class="f">Broker sendiri (opsional)<input id="broker" autocomplete="off" spellcheck="false" placeholder="192.168.1.5:9000…"></label></details>
@@ -192,14 +203,21 @@
     <div class="baris tetap"><button class="utama" id="setBack">Selesai</button></div>
   </section>
 
-  <section class="panel" id="karier" hidden><h2>Karier</h2><p>Kalahkan lawan satu per satu. Tiap lawan punya gaya main dan kelemahan sendiri.</p><div id="kList"></div><div class="baris"><button id="karBack">Kembali</button></div></section>
+  <section class="panel lebar" id="karier" hidden>
+    <div id="kDaftar"><h2>Karier</h2><p>Ikuti kejuaraan sistem gugur: perempat final, semifinal, lalu final. Kalah berarti gugur, menang tiga kali berarti piala.</p><div id="kList"></div>
+      <div id="kLatihW" hidden><h3>Latih tanding</h3><p class="ket">Lawan yang sudah pernah kamu hadapi, tanpa taruhan apa pun.</p><div id="kLatih" class="kisi3"></div></div>
+      <div class="baris"><button id="karBack">Kembali</button></div></div>
+    <div id="kBagan" hidden><h2 id="kJ"></h2><p id="kKet"></p><div id="bagan"></div><div id="kLawan"></div>
+      <button class="utama besar" id="kMain">Main<small id="kMainK"></small></button>
+      <div class="daftar"><button id="kUlang" hidden>Ikut lagi: undian baru</button><button id="kBalik">Kembali</button></div></div>
+  </section>
   <section class="panel lebar" id="stats" hidden><h2>Statistik</h2><dl id="stDl"></dl><h3>Pencapaian</h3><ul id="achL"></ul><div class="baris"><button id="statBack">Kembali</button></div></section>
   <section class="panel" id="wait" hidden><h2>Room siap</h2><p>Minta lawan mengetik kode ini di laptopnya, lalu klik Gabung.</p><div id="kode" class="big"></div><p id="waitSt">Menunggu lawan…</p><button id="cancel">Batal</button></section>
   <section class="panel" id="pause" hidden><h2>Jeda</h2>
     <button class="utama besar" id="resume">Lanjut<small>Tombol Spasi</small></button>
     <div class="daftar"><button id="cal2">Kalibrasi ulang <kbd>K</kbd></button><button id="calFull">Kalibrasi lengkap <kbd>L</kbd></button><button id="setBtn2">Pengaturan</button><button class="bahaya" id="quit">Keluar ke menu</button></div>
   </section>
-  <section class="panel" id="result" hidden><h2 id="resT"></h2><dl><dt>Skor</dt><dd id="resS"></dd><dt>Reli terpanjang</dt><dd id="resR"></dd><dt>Lama main</dt><dd id="resD"></dd></dl><p id="resNext"></p><button class="utama besar" id="again">Main lagi<small>Tombol Spasi</small></button><div class="daftar"><button id="next" hidden>Lawan berikutnya</button><button class="bahaya" id="quit2">Keluar ke menu</button></div></section>
+  <section class="panel" id="result" hidden><h2 id="resT"></h2><dl><dt>Skor</dt><dd id="resS"></dd><dt>Reli terpanjang</dt><dd id="resR"></dd><dt>Lama main</dt><dd id="resD"></dd></dl><p id="resNext"></p><button class="utama besar" id="again">Main lagi<small>Tombol Spasi</small></button><div class="daftar"><button id="next" hidden>Lihat bagan</button><button class="bahaya" id="quit2">Keluar ke menu</button></div></section>
 </div>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="module" src="js/main.js"></script>

@@ -9,8 +9,8 @@ export const SIDE_M = .42; // 1/m per satuan sidespin: belokan menyamping
 export const SPIN_V = 5; // m/s: laju permukaan bola per satuan spin (dipakai gesekan saat memantul)
 export const E_N = .93, MU = .15; // pantulan meja: restitusi tegak (ITTF: jatuh 30 cm memantul ~24 cm) dan koefisien gesek bola-meja
 export const SMASH_SPEED = 3.2; // m/s ayunan bat; di atas ini bola tinggi dipukul smash
-export const PROTO = 9;
-export const TOSS_Y = .95, TOSS_V = 2.6, SERVE_Z = 1.45; // lemparan servis: dari tinggi tangan, naik sekitar 35 cm, di belakang garis ujung
+export const PROTO = 10;
+export const TOSS_Y = .95, TOSS_V = 2.6, SERVE_Z = 1.45, TOSS_ANC = .28, TOSS_DIP = .05, ARKADE_VY = 1.8; // lemparan servis: dari tinggi tangan, naik sekitar 35 cm, di belakang garis ujung
 export const EDGE = .015; // m: mendarat sedekat ini ke tepi meja = bola tepi (sah, memantul rendah) // versi protokol duel; naikkan bila isi paket berubah
 
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -200,7 +200,7 @@ export function reach(S, side) {
 
 export function canHit(S, side) {
   if (S.last === side) return false;
-  if (S.ph === 'serve') return S.srv === side && (S.arcade ? S.t <= 0 : S.toss && S.vy < 0); // servis dipukul saat bola lemparan turun (arkade: bola diam)
+  if (S.ph === 'serve') return S.srv === side && S.toss && S.vy < (S.arcade ? ARKADE_VY : 0); // servis dipukul saat bola lemparan turun (arkade: juga selagi naik, begitu bola lepas dari tangan)
   if (S.ph !== 'play') return false;
   if (S.mode === 'latihan' && side === 'g') return false; // mesin bola hanya melempar
   return (S.bn >= 1 || S.arcade) && (side === 'h' ? S.bz >= .4 : S.bz <= -.4); // bola harus sudah memantul di meja sendiri (tanpa volley; arkade boleh)
@@ -329,11 +329,14 @@ export function step(S, dt, opt) {
   if (S.ph !== 'over') S.dur += dt;
   if (S.ph === 'serve') {
     S.t -= dt;
-    if (S.arcade) { if (S.t <= 0) tryHit(S, S.srv, opt); return; } // arkade: bola diam, dipukul begitu bat menyentuhnya
-    if (!S.toss) { if (S.t <= 0 && (!S.hold || S.t < -5)) toss(S, TOSS_V); return; } // jeda dulu, lalu dilempar; tangan pemain ditunggu paling lama 5 s
+    if (!S.toss) { // jeda dulu, lalu dilempar; tangan pemain ditunggu paling lama 5 s
+      if (S.t <= 0 && (!S.hold || S.t < -5)) { if (!S.hold) S.by = TOSS_Y; toss(S, TOSS_V); }
+      else if (!S.hold) S.by = TOSS_Y - TOSS_DIP * Math.sin(Math.PI * clamp(1 - S.t / TOSS_ANC)); // ancang-ancang: tangan turun sedikit lalu naik, jadi lemparan terbaca sebelum terjadi
+      return;
+    }
     const h = dt / S.ts, vy0 = S.vy; S.vy -= G * h; S.by += S.vy * h;
     if (S.lowToss && vy0 >= 0 && S.vy < 0) return endPoint(S, S.srv, 'lowtoss'); // lemparan tangan terlalu rendah (realistis)
-    if (S.vy < 0) tryHit(S, S.srv, opt);
+    tryHit(S, S.srv, opt); // canHit: hanya saat bola turun (arkade: juga selagi naik)
     const far = opt.remote && opt.remote(S.srv); // servis tamu dinilai di laptop tamu: beri waktu pukulannya sampai, jangan beri poin
     if (S.ph === 'serve' && S.by < (far ? TY - .35 : TY + .02)) { // lemparan jatuh tanpa terpukul
       if (!far && (S.err >= 1 && S.srv === 'h' || S.errG >= 1 && S.srv === 'g')) return endPoint(S, S.srv, 'toss'); // realistis: poin hilang
