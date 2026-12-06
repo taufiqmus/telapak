@@ -100,6 +100,21 @@ export const EMOSI = {
     const k = sel(t, 2.8, .4, .6);
     o.lesu = k; o.lean = .24 * k; o.hip = -.04 * k; o.pitch = -.4 * k; o.sipit = .8 * k; o.wB = k; B(o, .18, -.56, .08); o.siku = SIKU_BAWAH; o.wBat = k; Bat(o, .38, .72, .18);
   }},
+  // ---------- upacara podium (diulang terus selama upacara; tangan pemukul diatur scene.js) ----------
+  piala: {d: 3.2, upacara: 1, ulang: 1, f(t, o) { // juara: tangan pemukul mengangkat piala, kepalan tangan bebas di udara, bersorak, melonjak kecil. Berkala, tanpa selubung
+    const w = 2 * PI / 3.2, l = Math.max(0, Math.sin(4 * w * t));
+    o.wB = 1; B(o, .2, .54 + .04 * Math.sin(2 * w * t), .05); o.bentuk = 'kepal'; o.pr = 0; o.siku = SIKU_LUAR;
+    o.pump = 1; o.pitch = .2 + .06 * Math.sin(w * t); o.lean = -.1; o.rahang = .45 + .3 * Math.max(0, Math.sin(3 * w * t)); o.sipit = .45; o.lompat = .035 * l * l; o.toleh = .25 * Math.sin(w * t);
+  }},
+  lambai: {d: 2.6, upacara: 1, f(t, o) { // perak dan perunggu: melambai ke penonton dengan telapak terbuka, tersenyum
+    const k = sel(t, 2.6, .35, .5), g = Math.sin(t * 9.5);
+    o.wB = k; B(o, .34 + .07 * g, .46, .12); o.bentuk = 'datar'; o.pr = 1.45; o.siku = [1, -.6, .2];
+    o.pump = .55 * k; o.pitch = .06 * k; o.rahang = .18 * k; o.sipit = .25 * k; o.toleh = .3 * Math.sin(t * 1.2) * k; o.roll = .03 * g * k;
+  }},
+  tepuk: {d: 2.2, upacara: 1, f(t, o) { // tangan bebas di dada (terima kasih), mengangguk ke penonton
+    const k = sel(t, 2.2, .35, .45);
+    o.wB = k; B(o, .02, .02, .17); o.bentuk = 'datar'; o.pr = -1.2; o.siku = SIKU_BAWAH; o.pitch = -.18 * Math.max(0, Math.sin((t - .4) * 3)) * k; o.pump = .4 * k; o.rahang = .1 * k;
+  }},
   // ---------- iseng di antara poin ----------
   jinjit: {d: 1.3, iseng: 1, f(t, o) { const k = sel(t, 1.3, .15, .25); o.lompat = .035 * Math.max(0, Math.sin(t * 15)) * k; o.hip = -.012 * k; }}, // melonjak kecil di ujung kaki
   goyang: {d: 2.2, iseng: 1, f(t, o) { const k = sel(t, 2.2, .3, .4), g = Math.sin(t * 4.2) * k; o.roll = .07 * g; o.yaw = .08 * g; o.hip = -.015 * k; }}, // berat badan pindah kiri-kanan

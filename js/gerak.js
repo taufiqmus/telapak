@@ -341,22 +341,24 @@ export class Gerak {
     st.ay += ((I.ayun || 0) - st.ay) * ease(dt, 22);
     const ay = st.ay, sisiAyun = I.bh ? -.55 : 1; // backhand: putaran badan lebih kecil dan berlawanan arah
     // 1. badan mengejar titik di belakang bat (pegas teredam kritis = langkah dengan sedikit lambat, seperti footwork)
-    let tx = hand.x - s * hs * ((I.bh ? -.12 : .42) + .05 * ay * sisiAyun) * u, tz = s * clamp(s * hand.z + ((I.bh ? .3 : .24) - .05 * ay) * u, TL / 2 + .3, TL / 2 + 1.4); // forehand: tangan di samping-depan badan; backhand: di depan perut
+    const tg0 = I.tegak || 0; // berdiri tegak: tangan pemukul menggantung dekat badan
+    let tx = hand.x - s * hs * ((I.bh ? -.12 : .42 - .2 * tg0) + .05 * ay * sisiAyun) * u, tz = s * clamp(s * hand.z + ((I.bh ? .3 : .24 - .16 * tg0) - .05 * ay) * u, TL / 2 + .3, TL / 2 + 1.4); // forehand: tangan di samping-depan badan; backhand: di depan perut
     if (I.bola && I.bola.pegang) { tx += (I.bola.pos.x + s * hs * .16 - tx) * .6; tz = s * clamp(s * I.bola.pos.z + .44 * u, TL / 2 + .25, TL / 2 + 1.4); } // servis: badan mendekat ke bola di tangan bebas
     const w = 10;
     st.vx += (w * w * (tx - st.x) - 2 * w * st.vx) * dt; st.vz += (w * w * (tz - st.z) - 2 * w * st.vz) * dt;
     st.x += st.vx * dt; st.z += st.vz * dt;
     // 2. jongkok untuk bola rendah, condong saat menjangkau, putar pinggang-bahu ke arah bat
     const rx = (hand.x - st.x) * s, fz = -(hand.z - st.z) * s; // bat relatif badan: kanan pemain, ke depan
-    const low = clamp((1.02 - hand.y) / .4), far = clamp((fz - .35) / .5), sp = Math.hypot(st.vx, st.vz);
+    const tg = tg0, bebas = 1 - tg; // tegak 0..1: berdiri santai (upacara podium), bukan kuda-kuda siap
+    const low = clamp((1.02 - hand.y) / .4) * bebas, far = clamp((fz - .35) / .5) * bebas, sp = Math.hypot(st.vx, st.vz);
     const bob = I.play ? .01 * Math.sin(this.t * 9) : .004 * Math.sin(this.t * 1.7);
     // ekspresi (lihat emosi.js): saluran gerak yang ditumpangkan di atas sikap dasar. Tanpa I.emo: reaksi sederhana dari I.menang
     const E = I.emo || E0, pumpT = I.emo ? E.pump : I.menang > 0 ? 1 : 0, lesuT = I.emo ? E.lesu : I.menang < 0 ? 1 : 0;
     st.pump += (pumpT - st.pump) * ease(dt, pumpT > st.pump ? 9 : 4); st.lesu += (lesuT - st.lesu) * ease(dt, 4);
-    st.hip += (this.H0 * (.87 - .08 * low - .02 * clamp(sp / 2) + .05 * st.pump + .03 * st.lesu - .035 * Math.max(0, -ay) + .012 * Math.max(0, ay)) + Math.min(0, I.e.y) * .6 + bob - st.hip) * ease(dt, 10);
-    st.lean += (.32 + .24 * far + .22 * low - .14 * st.pump + .1 * st.lesu + .05 * Math.max(0, -ay) - st.lean) * ease(dt, 10);
-    st.yaw += (clamp(-Math.atan2(rx, Math.max(.1, fz)) * (I.bh ? .75 : .5) + hs * sisiAyun * ay * (ay < 0 ? .5 : .42), -1.15, 1.15) - st.yaw) * ease(dt, 16); // + = putar ke kiri pemain
-    st.roll += (clamp(rx * .32, -.24, .24) * (.35 + .65 * low) - st.roll) * ease(dt, 10);
+    st.hip += (this.H0 * (.87 + .115 * tg - .08 * low - .02 * clamp(sp / 2) + .05 * st.pump + .03 * st.lesu - .035 * Math.max(0, -ay) + .012 * Math.max(0, ay)) + Math.min(0, I.e.y) * .6 + bob - st.hip) * ease(dt, 10);
+    st.lean += (.32 - .28 * tg + .24 * far + .22 * low - .14 * st.pump + .1 * st.lesu + .05 * Math.max(0, -ay) - st.lean) * ease(dt, 10);
+    st.yaw += (clamp(-Math.atan2(rx, Math.max(.1, fz)) * (I.bh ? .75 : .5) * bebas + hs * sisiAyun * ay * (ay < 0 ? .5 : .42), -1.15, 1.15) - st.yaw) * ease(dt, 16); // + = putar ke kiri pemain
+    st.roll += (clamp(rx * .32, -.24, .24) * (.35 + .65 * low) * bebas - st.roll) * ease(dt, 10);
     const napas = Math.sin(this.t * (I.play ? 3.2 : 1.9)) * .012;
     const tubuh = () => {
       const Qa = this.Qt.akar;
@@ -433,11 +435,11 @@ export class Gerak {
     this.lengan(fn, P.el, P.en, Qb);
     this.jari(fn, Qb, bentuk, dt);
     // 5. kaki: kuda-kuda lebar, kaki sisi pemukul sedikit di belakang; telapak menapak dan melangkah bila badan bergeser
-    const Qa = this.Qt.akar, lebar = .25 * u * (1 + .25 * low);
+    const Qa = this.Qt.akar, lebar = (.25 - .12 * tg) * u * (1 + .25 * low);
     for (const [sd, side] of [['R', -1], ['L', 1]]) {
       const S = this.sisi[sd], f = st.kaki[sd] || (st.kaki[sd] = {x: 0, z: 0, baru: true, t: 1, fx: 0, fz: 0, tx: 0, tz: 0, dur: .2}), lain = st.kaki[sd === 'R' ? 'L' : 'R'];
       // tempat ideal telapak: relatif badan, kaki sisi pemukul sedikit di belakang
-      _a.set(side * lebar, 0, (side === -hs ? -.07 : .09) * u).applyQuaternion(Qa);
+      _a.set(side * lebar, 0, (side === -hs ? -.07 : .09) * u * bebas).applyQuaternion(Qa);
       const ix = st.x + _a.x + st.vx * .1, iz = st.z + _a.z + st.vz * .1;
       if (f.baru) { f.x = ix; f.z = iz; f.baru = false; }
       const jauh = Math.hypot(ix - f.x, iz - f.z);

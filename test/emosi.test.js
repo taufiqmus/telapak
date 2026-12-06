@@ -43,7 +43,10 @@ test('ekspresi: kurva geraknya berhingga, mulus, dan kembali ke sikap dasar', ()
   assert.ok(ISENG.length >= 5 && ISENG.includes(pilihIseng(seeded(3))));
   for (const [n, E] of Object.entries(EMOSI)) {
     assert.ok(E.d > .8 && E.d < 3.5, n);
-    assert.ok(nilaiEmosi(n, 0, p)); for (const k of ANGKA) assert.ok(Math.abs(p[k]) < 1e-9, `${n}.${k} tidak mulai dari nol`);
+    assert.ok(nilaiEmosi(n, 0, p));
+    if (E.ulang) { // berkala (upacara): ujungnya bertemu awalnya, jadi bisa diulang tanpa sentakan
+      const q = saluran(); nilaiEmosi(n, E.d - 1e-6, q); for (const k of ANGKA) assert.ok(Math.abs(p[k] - q[k]) < 1e-3, `${n}.${k} tidak berkala`);
+    } else for (const k of ANGKA) assert.ok(Math.abs(p[k]) < 1e-9, `${n}.${k} tidak mulai dari nol`);
     let gerak = 0;
     for (let t = 1 / 60; t < E.d; t += 1 / 60) {
       assert.ok(nilaiEmosi(n, t, o));
@@ -55,7 +58,7 @@ test('ekspresi: kurva geraknya berhingga, mulus, dan kembali ke sikap dasar', ()
       assert.ok(o.wB >= 0 && o.wB <= 1 && o.wBat >= 0 && o.wBat <= 1 && o.lompat >= 0 && o.rahang >= 0 && o.rahang <= 1 && o.sipit >= 0 && o.sipit <= 1, n);
     }
     assert.ok(gerak > .05, n + ' tidak bergerak');
-    for (const k of ANGKA) assert.ok(Math.abs(o[k]) < .05, `${n}.${k} tidak kembali ke nol: ${o[k]}`);
+    if (!E.ulang) for (const k of ANGKA) assert.ok(Math.abs(o[k]) < .05, `${n}.${k} tidak kembali ke nol: ${o[k]}`);
     assert.equal(nilaiEmosi(n, E.d, o), false); for (const k of ANGKA) assert.equal(o[k], 0);
   }
   assert.ok(nilaiEmosi('tinju', .5, o, .5)); assert.ok(nilaiEmosi('tinju', .5, p)); assert.ok(Math.abs(o.wB - .5 * p.wB) < 1e-9);

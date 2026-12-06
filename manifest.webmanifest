@@ -1,8 +1,8 @@
 {
-  "name": "Telapak: tenis meja tanpa bat",
-  "short_name": "Telapak",
-  "description": "Tenis meja di browser. Tanganmu yang memukul, lewat kamera laptop.",
-  "lang": "id",
+  "name": "Musvamos Pingpong",
+  "short_name": "Musvamos",
+  "description": "Table tennis in your browser. Your hand is the bat, through your laptop camera.",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

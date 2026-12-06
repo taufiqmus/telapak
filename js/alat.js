@@ -27,7 +27,7 @@ export function buatMeja() {
     c.fillRect(0, 0, w, t); c.fillRect(0, h - t, w, t); c.fillRect(0, 0, t, h); c.fillRect(w - t, 0, t, h);
     c.fillRect(w / 2 - .0015 * PX, 0, .003 * PX, h);
     c.fillStyle = 'rgba(255,255,255,.16)'; c.font = `700 ${.05 * PX}px "Barlow Condensed", "Arial Narrow", sans-serif`; c.textAlign = 'center';
-    for (const [y, r] of [[h * .25, Math.PI], [h * .75, 0]]) { c.save(); c.translate(w * .78, y); c.rotate(r); c.fillText('TELAPAK', 0, 0); c.restore(); }
+    for (const [y, r] of [[h * .25, Math.PI], [h * .75, 0]]) { c.save(); c.translate(w * .78, y); c.rotate(r); c.fillText('MUSVAMOS', 0, 0); c.restore(); }
   }, {aniso: 16});
   const sisi = S(0x0a2f66, {roughness: .5}), baja = S(0x1b2330, {metalness: .7, roughness: .38}), hitam = S(0x0c0f14, {roughness: .6});
   const daun = add(new THREE.BoxGeometry(TW, .025, TL), [sisi, sisi, S(0xffffff, {map: atas, roughness: .36}), S(0x0a1a33), sisi, sisi], 0, TY - .0125, 0);
@@ -67,7 +67,7 @@ export function buatBola() {
     c.fillStyle = '#ff9a2e'; c.fillRect(0, 0, w, h);
     c.fillStyle = 'rgba(120,50,0,.22)'; c.fillRect(0, h / 2 - 1, w, 2); // sambungan dua belahan
     c.fillStyle = '#2a1a0a'; c.textAlign = 'center'; c.font = '700 30px "Barlow Condensed", "Arial Narrow", sans-serif';
-    for (const x of [w * .25, w * .75]) { c.fillText('TELAPAK', x, h * .43); c.font = '600 20px sans-serif'; c.fillText('★★★ 40+', x, h * .56); c.font = '700 30px "Barlow Condensed", "Arial Narrow", sans-serif'; }
+    for (const x of [w * .25, w * .75]) { c.fillText('MUSVAMOS', x, h * .43); c.font = '600 20px sans-serif'; c.fillText('★★★ 40+', x, h * .56); c.font = '700 30px "Barlow Condensed", "Arial Narrow", sans-serif'; }
   }, {aniso: 4});
   const m = new THREE.Mesh(new THREE.SphereGeometry(BR * BIG, 32, 20), new THREE.MeshStandardMaterial({map, roughness: .42, emissive: 0xff7a00, emissiveIntensity: .1}));
   m.castShadow = true;
