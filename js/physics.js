@@ -358,14 +358,33 @@ export function fly(B, dt) {
   }
 }
 
-// Titik telapak di gambar -> titik layar (NDC) -> sinar dari mata -> bidang z bat (sisi 'h').
-// Kedalaman menggeser bat sepanjang sinar, jadi derau z tidak menggoyang posisi bat di layar.
-export function handToBat(mx, my, mz, aspect) {
-  const tan = Math.tan(FOV * Math.PI / 360), n = Math.hypot(EYE_Y - LOOK_Y, EYE_Z - LOOK_Z);
-  const fy = -(EYE_Y - LOOK_Y) / n, fz = -(EYE_Z - LOOK_Z) / n;
-  const nx = mx * .85 * tan * Math.min(aspect, 16 / 9), ny = lerp(-.95, .35, my) * tan;
-  const z = 1.9 - .9 * mz, k = (z - EYE_Z) / (fz + fy * ny); // sumbu atas kamera = (0, -fz, fy)
-  return {x: nx * k, y: EYE_Y + (fy - fz * ny) * k, z};
+// ---------- kamera pemain ----------
+// Mata pemain diam di (0, EYE_Y, EYE_Z) dan menatap (0, LOOK_Y, LOOK_Z); itu tidak pernah berubah, karena fisika menilai kena di garis pandang
+// dari mata itu (lihat reach). Yang menyesuaikan bentuk layar hanya bingkainya, diukur dengan tangen sudut terhadap sumbu pandang:
+//   th, tv = setengah lebar dan setengah tinggi bingkai; cy = geseran bingkai ke atas (lensa geser), jadi tepi bawah ada di cy - tv.
+// Acuan (laptop 16:9): tv = TV0, cy = 0. Tepi bawah bingkai tidak pernah pindah (cy - tv = -TV0): di situ lengan pemain muncul dan di situ
+// batas bawah jangkauan bat, jadi lengan dan permainan sama di semua layar. Yang berubah hanya lebar bingkai dan tepi atasnya:
+//   layar tegak  : bingkai dilebarkan sampai meja masuk (TH_MIN), tambahan tingginya ke atas;
+//   layar lebar  : bingkai tidak lebih lebar dari 16:9, jadi meja tidak mengecil; di layar kecil (HP mendatar) diperbesar lagi. Yang terpotong
+//                  bagian atas, paling jauh sampai ATAS (kepala lawan dan bola yang melambung masih terlihat).
+// zum: -1 (dekat) .. +1 (jauh) dari pengaturan, paling dekat sampai ATAS_MIN (bat di jangkauan teratasnya masih terlihat); kecil: 0..1.
+const TV0 = Math.tan(FOV * Math.PI / 360), TH_MAKS = TV0 * 16 / 9, TH_MIN = .55, ZUM = 1.4, KECIL = .2, ATAS = .4, ATAS_MIN = .26;
+const RX = .85 * TH_MAKS; // jangkauan bat ke samping (tangen): tidak ikut melebar di layar yang lebih lebar dari 16:9
+export function bidik(aspect, zum = 0, kecil = 0) {
+  const oto = Math.max(clamp(aspect * TV0, TH_MIN, TH_MAKS / (1 + KECIL * clamp(kecil))), aspect * (TV0 + ATAS) / 2);
+  const th = Math.max(oto * Math.pow(ZUM, clamp(zum, -1, 1)), aspect * (TV0 + ATAS_MIN) / 2), tv = th / aspect;
+  return {th, tv, cy: tv - TV0};
+}
+const acuan = aspect => ({th: aspect * TV0, tv: TV0, cy: 0}); // bingkai lama: sudut pandang tegak tetap
+const jangkau = K => [Math.min(.85 * K.th, RX), -.95 * TV0, .35 * TV0]; // [samping, bawah, atas] dalam tangen
+
+// Titik telapak di gambar -> arah dari mata (tangen terhadap sumbu pandang) -> bidang z bat (sisi 'h').
+// Kedalaman menggeser bat sepanjang sinar, jadi derau z tidak menggoyang posisi bat di layar. K: bingkai kamera (bawaan: acuan).
+export function handToBat(mx, my, mz, aspect, K = acuan(aspect)) {
+  const n = Math.hypot(EYE_Y - LOOK_Y, EYE_Z - LOOK_Z), fy = -(EYE_Y - LOOK_Y) / n, fz = -(EYE_Z - LOOK_Z) / n;
+  const [jx, lo, hi] = jangkau(K), tx = mx * jx, ty = lerp(lo, hi, my);
+  const z = 1.9 - .9 * mz, k = (z - EYE_Z) / (fz + fy * ty); // sumbu atas kamera = (0, -fz, fy)
+  return {x: tx * k, y: EYE_Y + (fy - fz * ty) * k, z};
 }
 // Kebalikan untuk mouse/sentuh: titik layar (NDC) -> nilai tangan, supaya bat tepat di bawah kursor.
-export const ndcToHand = (nx, ny, aspect) => ({x: nx * aspect / (.85 * Math.min(aspect, 16 / 9)), y: (ny + .95) / 1.3});
+export const ndcToHand = (nx, ny, aspect, K = acuan(aspect)) => { const [jx, lo, hi] = jangkau(K); return {x: nx * K.th / jx, y: (K.cy + ny * K.tv - lo) / (hi - lo)}; };

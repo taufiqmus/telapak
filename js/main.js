@@ -1,5 +1,5 @@
 // Perekat: layar menu, mode permainan, input, loop utama, duel jaringan.
-import {newState, startRound, step, tryHit, applyHit, canHit, batOf, fly, handToBat, ndcToHand, clamp, backhand, calRange, toss, tossDetect, NET_TOP, TY, G, PROTO} from './physics.js';
+import {newState, startRound, step, tryHit, applyHit, canHit, batOf, fly, handToBat, ndcToHand, bidik, clamp, backhand, calRange, toss, tossDetect, NET_TOP, TY, G, PROTO} from './physics.js';
 import {Tracker, loadPose, readPose, setPeople, poseStat} from './pose.js';
 import {Cpu, LAWAN, quick, MESIN} from './cpu.js';
 import {createScene, COLOR} from './scene.js';
@@ -360,7 +360,7 @@ addEventListener('keydown', e => {
 
 // ---------- mouse / sentuh ----------
 addEventListener('pointermove', e => {
-  const r = cv.getBoundingClientRect(), h = ndcToHand((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2, r.width / r.height);
+  const r = cv.getBoundingClientRect(), a = role === 'duo' ? r.width / 2 / r.height : r.width / r.height, h = ndcToHand((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2, a, KAM);
   mouse.x = clamp(h.x, -1.3, 1.3); mouse.y = clamp(h.y, -.1, 1.3);
 });
 addEventListener('wheel', e => { if (screenNow === 'main') mouse.z = clamp(mouse.z - Math.sign(e.deltaY) * .1); }, {passive: true});
@@ -517,7 +517,18 @@ function handServe(side, aspect, eye, now) {
 
 // ---------- loop ----------
 // e: geseran kepala pemain. Bat ikut bergeser bersama mata, jadi yang terlihat menutupi bola tetap dinilai kena.
-const toWorld = (side, m, aspect, e) => { const s = side === 'h' ? 1 : -1, b = handToBat(m.x, m.y, m.z, aspect); return {x: s * (b.x + e.x), y: b.y + e.y, z: s * b.z, r: s * m.r, p: s * m.p}; };
+// Bingkai kamera pemain: otomatis menurut bentuk dan ukuran layar (bidik di physics.js), digeser slider "Jarak kamera" yang disimpan terpisah
+// untuk layar tegak (p) dan mendatar (l). Dipakai bersama oleh pemetaan tangan/kursor ke bat dan oleh gambar, jadi bat tetap di bawah tangan.
+const KAMKEY = 'telapak-kam', zum = {p: 0, l: 0};
+try { const z = JSON.parse(localStorage.getItem(KAMKEY)); for (const k in zum) if (z && Number.isFinite(z[k])) zum[k] = clamp(z[k], -1, 1); } catch { /* data rusak: pakai bawaan */ }
+let KAM = bidik(16 / 9), kamSisi = '';
+function kamera(aspect, W, H) {
+  const sisi = aspect < 1 ? 'p' : 'l';
+  if (sisi !== kamSisi) { kamSisi = sisi; $('kam').value = zum[sisi]; setText('kamK', sisi === 'p' ? 'Berlaku untuk layar tegak.' : 'Berlaku untuk layar mendatar.'); }
+  KAM = bidik(aspect, zum[sisi], (560 - Math.min(W, H)) / 160); // layar pendek (HP mendatar): meja diperbesar
+}
+$('kam').oninput = () => { if (!kamSisi) return; zum[kamSisi] = +$('kam').value; try { localStorage.setItem(KAMKEY, JSON.stringify(zum)); } catch { /* tetap berlaku sampai halaman ditutup */ } };
+const toWorld = (side, m, aspect, e) => { const s = side === 'h' ? 1 : -1, b = handToBat(m.x, m.y, m.z, aspect, KAM); return {x: s * (b.x + e.x), y: b.y + e.y, z: s * b.z, r: s * m.r, p: s * m.p}; };
 function measureSwing(dt) { // kecepatan ayun untuk kekuatan pukulan dan spin
   for (const p of ['h', 'g']) {
     const b = batOf(S, p), q = prevBat[p];
@@ -533,6 +544,7 @@ function tick(now) {
   requestAnimationFrame(tick); // dijadwalkan dulu: error di satu frame tidak boleh membekukan game
   const dt = Math.min((now - prev) / 1000, .033); prev = now;
   const duo = role === 'duo', W = cv.clientWidth, H = cv.clientHeight, aspect = duo ? W / 2 / H : W / H;
+  if (W && H) kamera(aspect, W, H);
   readPose(vid, trackers, {hand: $('hand').value, hand2: [$('hand').value, $('hand').value], smooth: +$('smooth').value, pitch: $('pitch').checked, head: headOn()});
 
   // nilai tangan tiap sisi lokal, dikejar tiap frame layar
@@ -618,7 +630,7 @@ function tick(now) {
   }
   const views = replay || DBG && (DBG.tv || DBG.cam) ? [{side: 'tv', x: 0, y: 0, w: 1, h: 1}] : duo ? [{side: 'h', x: 0, y: 0, w: .5, h: 1}, {side: 'g', x: .5, y: 0, w: .5, h: 1}] : [{side: ownSide(), x: 0, y: 0, w: 1, h: 1}];
   view.draw({D, bats, views, hands: duo ? {h: S.hh, g: S.gh} : {h: S.hh, g: S.gh, [ownSide()]: myHand()},
-    eyes: replay ? {h: ZERO, g: ZERO} : {h: {x: S.hex, y: S.hey}, g: {x: S.gex, y: S.gey}, ...eye}, inGame: !!role && screenNow !== 'wait', dt, reduced: reduced.matches, anim: {g: role === 'cpu'}, kamera: DBG && DBG.cam});
+    eyes: replay ? {h: ZERO, g: ZERO} : {h: {x: S.hex, y: S.hey}, g: {x: S.gex, y: S.gey}, ...eye}, inGame: !!role && screenNow !== 'wait', dt, reduced: reduced.matches, anim: {g: role === 'cpu'}, kamera: DBG && DBG.cam, kam: KAM});
   hud();
   snd.ambience(!!role && screenNow === 'main' && !S.paused, S.ph === 'play' ? S.rally / 8 : 0);
   drawPip();

@@ -145,7 +145,8 @@ export function createScene(cv) {
   };
   // tepi bawah layar orang pertama: normal bidangnya (menunjuk ke dalam layar), per sisi. Bahu pemain ada di bawah bidang ini
   const bawahLayar = s => { const dy = LOOK_Y - EYE_Y, dz = s * (LOOK_Z - EYE_Z), n = Math.hypot(dy, dz), h = FOV * Math.PI / 360; return new THREE.Vector3(0, -dz * s / n * Math.cos(h) + dy / n * Math.sin(h), s * dy / n * Math.cos(h) + dz / n * Math.sin(h)); };
-  const BAWAH = {h: bawahLayar(1), g: bawahLayar(-1)};
+  const BAWAH = {h: bawahLayar(1), g: bawahLayar(-1)}; // bingkai kamera (bidik di physics.js) tidak pernah memindahkan tepi bawah ini
+  const KAM0 = {tv: Math.tan(FOV * Math.PI / 360), cy: 0}; // bingkai kamera pemain bila pemanggil tidak memberi
   const gaya = [0, 0, 0, 0, 0]; let tKontak = 9; // detik dari/ke kontak, diisi faseAyun
   function faseAyun(k, D, b) {
     const s = k === 'h' ? 1 : -1, A = ayun[k];
@@ -218,6 +219,7 @@ export function createScene(cv) {
       cheer = Math.max(0, cheer - dt); arena.update(dt, waktu, cheer);
       shake *= Math.exp(-14 * dt);
 
+      const K = F.kam || KAM0; // bingkai kamera pemain (lihat bidik di physics.js)
       // ---------- bat dan tokoh ----------
       if (D.hits !== undefined && D.hits !== hitsLalu) { if (D.hits > hitsLalu && D.last && hitsLalu >= 0) { const A = ayun[D.last]; A.u = 0; A.daya = clamp(Math.hypot(D.vx, D.vz) / 7, .35, 1); A.top = D.wl || 0; } hitsLalu = D.hits; }
       const menang = k => D.mode === 'latihan' || !F.inGame ? 0 : D.ph === 'point' && D.why !== 'let' ? (D.pw === k ? 1 : -1) : D.ph === 'over' ? ((D.sl > D.sr) === (k === 'h') ? 1 : -1) : 0;
@@ -279,10 +281,13 @@ export function createScene(cv) {
           cam.fov = 40; cam.position.set(3.9 + .15 * Math.sin(waktu * .5), 2.0, 1.3); cam.lookAt(D.bx * .15, .95, D.bz * .3);
         } else {
           const e = F.eyes[v.side], ex = s * e.x; // kamera orang pertama ikut kepala pemain (digeser, tidak diputar: pemetaan tangan tetap berlaku)
-          cam.fov = FOV; cam.position.set(ex + (Math.random() - .5) * shake, EYE_Y + e.y + (Math.random() - .5) * shake, s * EYE_Z);
+          cam.fov = Math.atan(K.tv) * 360 / Math.PI; cam.position.set(ex + (Math.random() - .5) * shake, EYE_Y + e.y + (Math.random() - .5) * shake, s * EYE_Z);
           cam.lookAt(ex, LOOK_Y + e.y, s * LOOK_Z);
         }
         cam.updateProjectionMatrix(); cam.updateMatrixWorld(); camPos.setFromMatrixPosition(cam.matrixWorld);
+        if (!tv && !F.kamera && K.cy) { // lensa geser: bingkai naik (layar tegak) atau turun (layar lebar yang diperbesar); sumbu pandang dan tepi bawah tetap
+          cam.projectionMatrix.elements[9] = K.cy / K.tv; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+        }
         // jejak bola: pita selebar bola yang menghadap kamera ini
         jejak.visible = hist.length > 2 && !F.reduced;
         if (jejak.visible) for (let i = 0; i < NJ; i++) {
