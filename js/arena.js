@@ -132,7 +132,8 @@ export function buatArena(scene) {
     key, hemi, fill, rim, matras, lingkungan, skor,
     tanpaBayangan: [aula, ...kerucut.children, ...bagian],
     // cfg: tingkat grafis. Kerucut cahaya hanya di tingkat realistis; penonton tidak membuat bayangan.
-    tingkat(cfg) { kerucut.visible = !!cfg.kabut; for (const b of led) for (const m of [].concat(b.material)) if (m.emissiveMap) m.emissiveIntensity = cfg.post ? .8 : .55; },
+    tingkat(cfg) { kerucut.visible = !!cfg.kabut; sinarM.opacity = cfg.post ? .004 : .011; // pasca-proses menjumlah cahaya sebelum tone mapping, jadi kabut harus lebih tipis
+      for (const b of led) for (const m of [].concat(b.material)) if (m.emissiveMap) m.emissiveIntensity = cfg.post ? .8 : .55; },
     update(dt, t, cheer) {
       if (cheer > 0) { duduk(i => Math.abs(Math.sin(t * 9 + i * 1.7)) * .13 * Math.min(1, cheer) * (.4 + rnd(i, 6))); sorak = 1; }
       else if (sorak) { duduk(); sorak = 0; }

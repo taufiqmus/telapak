@@ -373,11 +373,13 @@ function onMyHit(T, smash) { // statistik pukulan pemain laptop ini
   const d = {pukulan: 1}; if (T.w > .4) d.topspin = 1; if (smash) d.smash = 1;
   progress(d);
 }
+const panOf = x => (ownSide() === 'g' ? -1 : 1) * clamp(x / 1.1, -1, 1) * (role === 'duo' ? 0 : .7); // suara ikut posisi bola di layar
 function fxHit(D, side) {
   const smash = D.smashes > fx.smashes;
   view.burst({x: D.bx, y: D.by, z: D.bz}, smash ? 0xffffff : COLOR[side], smash ? 30 : 14, smash ? 2.6 : 1.5);
-  if (smash) { snd.sSmash(); if (!reduced.matches) view.kick(.08); view.cheer(1.2); }
-  else snd.sHit(clamp(Math.hypot(D.vx, D.vz) / 8));
+  const pan = panOf(D.bx);
+  if (smash) { snd.sSmash(pan); if (!reduced.matches) view.kick(.08); view.cheer(1.2); }
+  else snd.sHit(clamp(Math.hypot(D.vx, D.vz) / 8), pan);
   fx.smashes = D.smashes;
 }
 let toastQ = Promise.resolve();
@@ -460,7 +462,7 @@ function hud() {
   // suara, efek, dan statistik dipicu oleh penghitung di keadaan, jadi tamu ikut mendapatkannya
   if (S.hits !== fx.hits && !(pend && S.hits < fx.hits)) { // tamu: pukulan prediksi sudah diberi efek, tunggu konfirmasi host
     if (S.hits > fx.hits) fxHit(S, S.last); fx.hits = S.hits; }
-  if (S.bounces !== fx.bounces) { fx.bounces = S.bounces; snd.sBounce(); }
+  if (S.bounces !== fx.bounces) { fx.bounces = S.bounces; snd.sBounce(panOf(S.bx), ownSide() === (S.bz > 0 ? 'h' : 'g') ? 1 : .6); } // pantulan di meja seberang terdengar lebih jauh
   const kabar = t => { note.t = t; note.until = performance.now() + 900; };
   if (S.cords !== fx.cords) { if (S.cords > fx.cords) { snd.sTick(); kabar('Net!'); } fx.cords = S.cords; }
   if (S.edges !== fx.edges) { if (S.edges > fx.edges) kabar('Bola tepi!'); fx.edges = S.edges; }
@@ -469,7 +471,7 @@ function hud() {
   const pts = S.sl + S.sr;
   if (pts > fx.pts) {
     const win = S.pw === me;
-    snd.sPoint(win || duo); if (S.rally >= 6) { snd.sCrowd(S.rally >= 12); view.cheer(1.5); }
+    snd.sPoint(win || duo); if (S.rally >= 6) { snd.sCrowd(S.rally >= 12); view.cheer(1.5); } else if (S.rally >= 3 && S.why !== 'miss') snd.sOoh(); // reli berakhir di net atau keluar: penonton berseru
     if (!duo) {
       if (S.miss && S.miss.side === me && S.miss.d <= 5) store.logShot({hit: 0, d: +S.miss.d.toFixed(3), dx: +S.miss.dx.toFixed(3), dy: +S.miss.dy.toFixed(3), bh: +backhand(me, batOf(S, me).x, myHand()), p: +batOf(S, me).p.toFixed(2)});
       progress(lat ? (win ? {latihan: 1, reli: S.rally} : {reli: S.rally}) : {reli: S.rally});
@@ -613,10 +615,11 @@ function tick(now) {
     if (net()) { const o = other(ownSide()), t = bats[o]; for (const k in oppShown) oppShown[k] += (t[k] - oppShown[k]) * kf * .5; bats[o] = {...oppShown}; }
     for (const side in own) bats[side] = own[side]; // bat sendiri selalu dari input lokal, tanpa menunggu jaringan
   }
-  const views = replay ? [{side: 'tv', x: 0, y: 0, w: 1, h: 1}] : duo ? [{side: 'h', x: 0, y: 0, w: .5, h: 1}, {side: 'g', x: .5, y: 0, w: .5, h: 1}] : [{side: ownSide(), x: 0, y: 0, w: 1, h: 1}];
+  const views = replay || DBG && DBG.tv ? [{side: 'tv', x: 0, y: 0, w: 1, h: 1}] : duo ? [{side: 'h', x: 0, y: 0, w: .5, h: 1}, {side: 'g', x: .5, y: 0, w: .5, h: 1}] : [{side: ownSide(), x: 0, y: 0, w: 1, h: 1}];
   view.draw({D, bats, views, hands: duo ? {h: S.hh, g: S.gh} : {h: S.hh, g: S.gh, [ownSide()]: myHand()},
     eyes: replay ? {h: ZERO, g: ZERO} : {h: {x: S.hex, y: S.hey}, g: {x: S.gex, y: S.gey}, ...eye}, inGame: !!role && screenNow !== 'wait', dt, reduced: reduced.matches, anim: {g: role === 'cpu'}});
   hud();
+  snd.ambience(!!role && screenNow === 'main' && !S.paused, S.ph === 'play' ? S.rally / 8 : 0);
   drawPip();
 
   nDraw++;
@@ -649,11 +652,11 @@ function drawPip() {
 // Ekspor catatan near-miss untuk menyetel hitbox: ketik telapakLog() di konsol.
 const REKAM = new URLSearchParams(location.search).has('rekam') ? (window.telapakRekam = []) : null;
 window.telapakLog =() => { const L = store.readLog(); console.table(L.slice(-20)); return JSON.stringify(L); };
-if (new URLSearchParams(location.search).has('debug')) window.__telapak = {get S() { return S; }, get replay() { return replay; }, prog}; // untuk uji otomatis
+const DBG = new URLSearchParams(location.search).has('debug') ? (window.__telapak = {get S() { return S; }, get replay() { return replay; }, prog, tv: false}) : null; // untuk uji otomatis; tv = paksa kamera siaran
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* tanpa offline pun game tetap jalan */ });
 // tingkat grafis: berlaku langsung, tersimpan di laptop ini
-const GFX = {rendah: 'Paling ringan: tanpa bayangan, resolusi rendah. Pilih ini bila FPS pose turun.', sedang: 'Tampilan standar, ringan untuk kebanyakan laptop.',
-  tinggi: 'Bayangan lembut, pencahayaan aula, tekstur lantai dan meja, penonton berbentuk orang.', ultra: 'Sangat realistis: ditambah ambient occlusion, bloom, dan resolusi penuh. Butuh GPU kuat; bisa menurunkan FPS pose.'};
+const GFX = {rendah: 'Paling ringan: tanpa bayangan, resolusi rendah. Pilih ini bila FPS pose turun.', sedang: 'Tampilan standar dengan bayangan lembut, ringan untuk kebanyakan laptop.',
+  tinggi: 'Bayangan tajam, resolusi penuh, dan kabut cahaya lampu arena.', ultra: 'Paling realistis: ditambah ambient occlusion, bloom, dan bayangan resolusi tinggi. Butuh GPU kuat; bisa menurunkan FPS pose.'};
 $('gfx').value = GFX[localStorage.getItem('telapak-gfx')] ? localStorage.getItem('telapak-gfx') : 'sedang';
 const applyGfx = () => { view.setQuality($('gfx').value); setText('gfxK', GFX[$('gfx').value]); localStorage.setItem('telapak-gfx', $('gfx').value); };
 $('gfx').addEventListener('change', applyGfx); applyGfx();
