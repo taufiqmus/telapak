@@ -614,10 +614,11 @@ function tick(now) {
     bats = {h: batOf(S, 'h'), g: batOf(S, 'g')};
     if (net()) { const o = other(ownSide()), t = bats[o]; for (const k in oppShown) oppShown[k] += (t[k] - oppShown[k]) * kf * .5; bats[o] = {...oppShown}; }
     for (const side in own) bats[side] = own[side]; // bat sendiri selalu dari input lokal, tanpa menunggu jaringan
+    if (DBG && DBG.bats) Object.assign(bats, DBG.bats);
   }
-  const views = replay || DBG && DBG.tv ? [{side: 'tv', x: 0, y: 0, w: 1, h: 1}] : duo ? [{side: 'h', x: 0, y: 0, w: .5, h: 1}, {side: 'g', x: .5, y: 0, w: .5, h: 1}] : [{side: ownSide(), x: 0, y: 0, w: 1, h: 1}];
+  const views = replay || DBG && (DBG.tv || DBG.cam) ? [{side: 'tv', x: 0, y: 0, w: 1, h: 1}] : duo ? [{side: 'h', x: 0, y: 0, w: .5, h: 1}, {side: 'g', x: .5, y: 0, w: .5, h: 1}] : [{side: ownSide(), x: 0, y: 0, w: 1, h: 1}];
   view.draw({D, bats, views, hands: duo ? {h: S.hh, g: S.gh} : {h: S.hh, g: S.gh, [ownSide()]: myHand()},
-    eyes: replay ? {h: ZERO, g: ZERO} : {h: {x: S.hex, y: S.hey}, g: {x: S.gex, y: S.gey}, ...eye}, inGame: !!role && screenNow !== 'wait', dt, reduced: reduced.matches, anim: {g: role === 'cpu'}});
+    eyes: replay ? {h: ZERO, g: ZERO} : {h: {x: S.hex, y: S.hey}, g: {x: S.gex, y: S.gey}, ...eye}, inGame: !!role && screenNow !== 'wait', dt, reduced: reduced.matches, anim: {g: role === 'cpu'}, kamera: DBG && DBG.cam});
   hud();
   snd.ambience(!!role && screenNow === 'main' && !S.paused, S.ph === 'play' ? S.rally / 8 : 0);
   drawPip();
@@ -652,7 +653,7 @@ function drawPip() {
 // Ekspor catatan near-miss untuk menyetel hitbox: ketik telapakLog() di konsol.
 const REKAM = new URLSearchParams(location.search).has('rekam') ? (window.telapakRekam = []) : null;
 window.telapakLog =() => { const L = store.readLog(); console.table(L.slice(-20)); return JSON.stringify(L); };
-const DBG = new URLSearchParams(location.search).has('debug') ? (window.__telapak = {get S() { return S; }, get replay() { return replay; }, prog, tv: false}) : null; // untuk uji otomatis; tv = paksa kamera siaran
+const DBG = new URLSearchParams(location.search).has('debug') ? (window.__telapak = {get S() { return S; }, get replay() { return replay; }, prog, tv: false, cam: null, bats: null}) : null; // untuk uji otomatis; tv = paksa kamera siaran, cam = {p, l, fov} kamera bebas, bats = {h, g} paksa posisi bat
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* tanpa offline pun game tetap jalan */ });
 // tingkat grafis: berlaku langsung, tersimpan di laptop ini
 const GFX = {rendah: 'Paling ringan: tanpa bayangan, resolusi rendah. Pilih ini bila FPS pose turun.', sedang: 'Tampilan standar dengan bayangan lembut, ringan untuk kebanyakan laptop.',

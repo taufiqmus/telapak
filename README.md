@@ -69,7 +69,16 @@ Kamera hanya jalan di `localhost` atau HTTPS.
 
 ## Tokoh 3D
 
-Sembilan tokoh (pemain, tamu, lawan tanding cepat, pelatih mesin bola, dan lima lawan karier) adalah manusia utuh: badan, wajah, rambut, kaus, celana, dan sepatu, dengan rangka 72 tulang. Tidak ada klip animasi. `js/gerak.js` menghitung pose tiap frame dari posisi bat: lengan pemukul di-IK ke gagang dengan genggaman shakehand, bat dan tangan berputar bersama saat pindah forehand-backhand, telapak kaki menapak dan melangkah bila badan bergeser, pinggang dan bahu memutar ke arah bat, kepala dan mata mengikuti bola. Tangan bebas memegang dan melempar bola servis, dan mengepal saat menang poin. Bat lawan komputer diberi ancang-ancang dan lanjutan ayunan (hanya tampilan; tepat saat kontak posisinya sama dengan yang dinilai fisika). Sudut pandang orang pertama menampilkan kedua lengan pemain sendiri, digambar sebesar bat.
+Sembilan tokoh (pemain, tamu, lawan tanding cepat, pelatih mesin bola, dan lima lawan karier) adalah manusia utuh: badan, wajah, rambut, kaus, celana, dan sepatu, dengan rangka 72 tulang. Tidak ada klip animasi. `js/gerak.js` menghitung pose tiap frame dari posisi bat:
+
+- **Genggaman shakehand**: tangan menempel di leher bilah, tiga jari melingkari gagang, telunjuk lurus di karet backhand, jempol di sisi forehand. Bat di tangan tokoh digambar hampir ukuran asli (1,15 kali) supaya pas di genggaman; bat sendiri di sudut pandang orang pertama tetap besar bersama lengannya.
+- **Arah bat alami**: bat tidak lagi selalu tegak. Forehand: bilah miring ke luar, makin rebah untuk bola rendah. Backhand: bilah menyilang di depan badan dengan punggung tangan ke net. Posisi pusat bilah tetap persis posisi yang dinilai fisika; hanya arahnya yang mengikuti gerak lengan manusia (`arahBat` di `js/scene.js`).
+- **Sendi**: siku dipilih di lingkaran bahu-pergelangan yang paling nyaman, dengan batas tekuk pergelangan, siku di bawah bahu, dan tidak menembus badan. Tangan bebas lurus dengan lengan bawahnya.
+- **Badan**: kuda-kuda atletis, telapak kaki menapak dan melangkah bila badan bergeser, pinggang dan bahu memutar ke arah bat, kepala dan mata mengikuti bola. Tangan bebas memegang dan melempar bola servis, dan mengepal saat menang poin.
+- **Ayunan lawan komputer**: ancang-ancang, kontak, dan lanjutan ayunan untuk forehand, backhand, dan dorongan backspin (hanya tampilan; saat kontak bat menyambut bola di titik yang dinilai fisika).
+- **Orang pertama**: kedua lengan pemain sendiri, lengan bawah masuk dari bawah-samping layar. Bola yang tertutup bat atau lengan sendiri tetap terlihat samar.
+
+Kulit yang tertutup kaus dan celana dibuang saat tokoh dimuat (`saringKulit` di `js/tokoh.js`), jadi tidak menembus pakaian saat sendi menekuk.
 
 Datanya dibuat dari data MakeHuman oleh `tools/tokoh/buat.py` (butuh `numpy` dan `Pillow`), yang mengerjakan ulang morf makro, rangka, dan pemasangan pakaian MakeHuman tanpa Blender:
 

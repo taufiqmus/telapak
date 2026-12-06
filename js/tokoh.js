@@ -60,13 +60,45 @@ function normalLas(pos, idx, las, nlas) {
   return out;
 }
 
+// Kulit di balik pakaian: segitiga badan yang seluruh titiknya tertutup kain (dan jauh dari tepi kain) dibuang,
+// supaya kulit tidak menembus kaus atau celana saat sendi menekuk. kain: [{pos, idx, las}] per bagian pakaian.
+function saringKulit(pos, idx, kain) {
+  const SEL = .035, kunci = (x, y, z) => Math.floor(x / SEL) + ',' + Math.floor(y / SEL) + ',' + Math.floor(z / SEL);
+  const petak = new Map(), titik = []; // titik kain: [x, y, z, jarak ke tepi kain]
+  for (const K of kain) {
+    const p = K.pos, las = K.las, sisi = new Map(), dipakai = new Set();
+    for (let i = 0; i < K.idx.length; i += 3) for (let e = 0; e < 3; e++) {
+      const a = K.idx[i + e], b = K.idx[i + (e + 1) % 3], la = las[a], lb = las[b], k = la < lb ? la + '_' + lb : lb + '_' + la;
+      dipakai.add(a); const v = sisi.get(k); if (v) v[2]++; else sisi.set(k, [a, b, 1]);
+    }
+    const tepi = []; for (const [a, b, n] of sisi.values()) if (n === 1) tepi.push(a, b);
+    for (const v of dipakai) {
+      let d = 1e9; const x = p[v * 3], y = p[v * 3 + 1], z = p[v * 3 + 2];
+      for (const t of tepi) { const q = (x - p[t * 3]) ** 2 + (y - p[t * 3 + 1]) ** 2 + (z - p[t * 3 + 2]) ** 2; if (q < d) d = q; }
+      const k = kunci(x, y, z); if (!petak.has(k)) petak.set(k, []); petak.get(k).push(titik.length); titik.push([x, y, z, Math.sqrt(d)]);
+    }
+  }
+  const tutup = new Map(); // titik badan -> tertutup?
+  const cek = v => {
+    if (tutup.has(v)) return tutup.get(v);
+    const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2]; let best = SEL * SEL, tepi = 0;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+      const L = petak.get(kunci(x + i * SEL, y + j * SEL, z + k * SEL)); if (!L) continue;
+      for (const t of L) { const c = titik[t], q = (x - c[0]) ** 2 + (y - c[1]) ** 2 + (z - c[2]) ** 2; if (q < best) { best = q; tepi = c[3]; } }
+    }
+    const r = best < SEL * SEL && tepi > .045; tutup.set(v, r); return r;
+  };
+  const out = [];
+  for (let i = 0; i < idx.length; i += 3) if (!(cek(idx[i]) && cek(idx[i + 1]) && cek(idx[i + 2]))) out.push(idx[i], idx[i + 1], idx[i + 2]);
+  return new THREE.BufferAttribute(new Uint16Array(out), 1);
+}
+
 // ---------- seragam: warna kaus digambar ke kanvas, bayangan lipatan dari peta AO pakaian ----------
 const hex = c => '#' + new THREE.Color(c).getHexString();
-function kanvasSeragam(ao, warna, aksen) {
+function kanvasSeragam(ao, warna) {
   const c = document.createElement('canvas'); c.width = c.height = 512;
   const g = c.getContext('2d');
   g.fillStyle = hex(warna); g.fillRect(0, 0, 512, 512);
-  if (aksen != null) { g.fillStyle = hex(aksen); g.fillRect(0, 0, 512, 512 * .045); }
   g.globalCompositeOperation = 'multiply'; g.drawImage(ao, 0, 0, 512, 512);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
@@ -118,7 +150,7 @@ export async function muatTokoh(id, o = {}) {
   const S = THREE.MeshStandardMaterial, potong = {alphaTest: .32, alphaToCoverage: true, side: THREE.DoubleSide};
   const bahan = {
     kulit: new S({map: kulit, color: o.kulit ?? 0xffffff, roughness: .62}),
-    kaus: new S({map: kanvasSeragam(ao, o.kaus ?? 0x2f7de1, o.aksen), normalMap: nrm, roughness: .88, side: THREE.DoubleSide}),
+    kaus: new S({map: kanvasSeragam(ao, o.kaus ?? 0x2f7de1), normalMap: nrm, roughness: .88, side: THREE.DoubleSide}),
     celana: new S({map: kanvasSeragam(ao, o.celana ?? 0x1e293b), normalMap: nrm, normalScale: new THREE.Vector2(.5, .5), roughness: .85, side: THREE.DoubleSide}),
     sepatu: new S({map: sepatu, roughness: .6}),
     mata: new S({map: mata, roughness: .12}),
@@ -134,7 +166,7 @@ export async function muatTokoh(id, o = {}) {
       if (b.aset === 'badan') daftar.push([b, T.jk + '.' + sd, 'kulit.' + sd]); // lengan telanjang: potongan lengan kaus terlihat compang-camping dari dekat
     }
   }
-  const posisi = new Map();
+  const posisi = new Map(), daftarGeo = [];
   for (const [b, grup, nama] of daftar) {
     const tp = topologi(A, b.aset), n = tp.uv.count;
     if (!posisi.has(b)) {
@@ -145,9 +177,14 @@ export async function muatTokoh(id, o = {}) {
     const geo = new THREE.BufferGeometry(), [pa, na] = posisi.get(b);
     geo.setAttribute('position', pa); geo.setAttribute('normal', na);
     geo.setAttribute('uv', tp.uv); geo.setAttribute('skinIndex', tp.si); geo.setAttribute('skinWeight', tp.sw); geo.setIndex(indeks(A, b.aset, grup));
+    daftarGeo.push([b, geo, tp]);
     const m = new THREE.SkinnedMesh(geo, bahan[b.bahan]);
     m.bind(rangka.skeleton, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.name = nama;
     g.add(m); meshes[nama] = m;
+  }
+  if (!o.lengan) { // tokoh utuh: buang kulit yang tertutup kaus dan celana
+    const kain = daftarGeo.filter(([b]) => b.bahan === 'kaus' || b.bahan === 'celana').map(([, geo, tp]) => ({pos: geo.attributes.position.array, idx: geo.index.array, las: tp.las}));
+    for (const [b, geo] of daftarGeo) if (b.bahan === 'kulit' && kain.length) geo.setIndex(saringKulit(geo.attributes.position.array, geo.index.array, kain));
   }
   return {id, g, rangka, bahan, meshes, jk: T.jk, tinggi: T.tinggi,
     buang() { g.removeFromParent(); for (const m of Object.values(meshes)) { m.geometry.dispose(); } for (const k of ['kaus', 'celana']) bahan[k].map.dispose(); for (const m of Object.values(bahan)) m.dispose(); rangka.skeleton.dispose(); }};
