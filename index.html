@@ -126,6 +126,10 @@
   @media (prefers-reduced-motion:reduce){.card.flip,#toast,.panel{animation:none}button{transition:none}}
   @media (max-height:680px){#goal{display:none}#msg{top:106px;font-size:28px}.panel{padding:18px 18px 12px}.panel h1{font-size:46px}.sub{margin-bottom:12px}}
 @media (max-width:700px){.card{width:54px;height:62px;font-size:46px}.nm{font-size:18px}#goal{top:84px}#msg{top:108px}#tools{top:auto;bottom:14px}#fps{display:none}#tip{bottom:76px;font-size:16px}}
+  /* HP mendatar: papan skor merapat ke kiri atas, supaya tidak menutupi lawan di tengah layar */
+  @media (orientation:landscape) and (max-height:480px){#board{left:14px;transform:none;width:auto;max-width:60vw;grid-template-columns:auto auto auto auto;gap:6px}.card{width:42px;height:48px;font-size:36px;border-radius:6px}.nm{font-size:16px;max-width:9em}#msg{top:14px}#fps{top:70px}}
+  /* HP tegak: gambar kamera pindah ke ruang kosong di atas arena, supaya tidak menutupi lengan dan meja */
+  @media (orientation:portrait) and (max-aspect-ratio:10/16){#pip{bottom:auto;top:25vh;width:min(30vw,280px)}}
 </style>
 <body data-screen="menu">
 <div id="stage">
@@ -178,6 +182,8 @@
       </fieldset>
       <fieldset><legend>Tampilan dan suara</legend>
         <div class="opsi"><span class="lbl" id="gfxL">Grafis</span><select id="gfx" class="seg" aria-labelledby="gfxL"><option value="rendah">Rendah</option><option value="sedang" selected>Sedang</option><option value="tinggi">Tinggi</option><option value="ultra" data-short="Ultra">Ultra: sangat realistis</option></select><p class="ket" id="gfxK"></p></div>
+        <label class="f">Jarak kamera<input type="range" id="kam" min="-1" max="1" step="0.1" value="0" aria-describedby="kamK"></label>
+        <p class="ket">Kiri lebih dekat, kanan lebih jauh. Tengah = otomatis menurut bentuk layar. <span id="kamK"></span></p>
         <label class="c"><span>Tayangan ulang<small>Reli panjang dan smash diputar ulang pelan.</small></span><input type="checkbox" id="replay" checked></label>
         <label class="c"><span>Suara</span><input type="checkbox" id="sound" checked></label>
       </fieldset>

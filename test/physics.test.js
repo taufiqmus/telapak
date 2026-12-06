@@ -102,6 +102,36 @@ test('ndcToHand: bat tepat di bawah kursor', async () => {
   }
 });
 
+test('bidik: bingkai kamera mengikuti bentuk layar, dan bat tetap di bawah kursor', async () => {
+  const {bidik, handToBat, ndcToHand, EYE_Y, EYE_Z, LOOK_Y, LOOK_Z, FOV} = await import('../js/physics.js');
+  const tv0 = Math.tan(FOV * Math.PI / 360), n = Math.hypot(EYE_Y - LOOK_Y, EYE_Z - LOOK_Z), dekat = (a, b) => Math.abs(a - b) < 1e-9;
+  const f = [0, (LOOK_Y - EYE_Y) / n, (LOOK_Z - EYE_Z) / n], up = [0, -f[2], f[1]];
+  // laptop 16:9 dan 4:3: bingkai lama, tidak berubah
+  for (const a of [16 / 9, 4 / 3]) { const K = bidik(a); assert.ok(dekat(K.tv, tv0) && dekat(K.cy, 0) && dekat(K.th, tv0 * a)); }
+  // layar tegak: lebih lebar dari bingkai lama; tambahan tingginya ke atas, tepi bawah tetap di tempatnya
+  const P = bidik(9 / 19.5); assert.ok(P.th > tv0 * 9 / 19.5 * 1.5 && P.cy > 0 && dekat(P.cy - P.tv, -tv0));
+  // layar lebih lebar dari 16:9: bingkai tidak ikut melebar; yang terpotong hanya bagian atas, dan kepala lawan (tangen ~0,27) tetap terlihat
+  const L = bidik(19.5 / 9); assert.ok(dekat(L.th, tv0 * 16 / 9) && L.tv < tv0 && dekat(L.cy - L.tv, -tv0));
+  assert.ok(bidik(19.5 / 9, 0, 1).th < L.th && bidik(19.5 / 9, -1).th < L.th && bidik(19.5 / 9, 1).th > L.th);
+  for (const a of [16 / 9, 2, 19.5 / 9, 21 / 9, 3]) for (const kecil of [0, 1]) { const K = bidik(a, 0, kecil); assert.ok(K.cy + K.tv > .39 && K.th <= tv0 * a + 1e-9, `aspect ${a}`); }
+  // slider paling dekat: bat di jangkauan teratasnya (0,35 tv0) masih di dalam layar; tepi bawah dan jangkauan terbawah sama di semua bingkai
+  const bawah = handToBat(0, 0, 0, 16 / 9).y;
+  for (const a of [9 / 19.5, 3 / 4, 4 / 3, 16 / 9, 19.5 / 9]) for (const zum of [-1, 0, 1]) for (const kecil of [0, 1]) {
+    const K = bidik(a, zum, kecil); assert.ok(K.cy + K.tv > .35 * tv0 && dekat(K.cy - K.tv, -tv0) && dekat(handToBat(0, 0, 0, a, K).y, bawah), `aspect ${a} zum ${zum}`);
+  }
+  // di semua bingkai: titik layar -> nilai tangan -> bat, dan bat terlihat tepat di titik layar itu
+  for (const [aspect, zum, kecil] of [[9 / 19.5, 0, 1], [9 / 19.5, 1, 1], [3 / 4, -1, 0], [16 / 9, 0, 0], [19.5 / 9, 0, 1], [19.5 / 9, -1, 1]]) {
+    const K = bidik(aspect, zum, kecil);
+    for (const nx of [-.8, 0, .5]) for (const ny of [-.7, -.3, 0]) for (const mz of [0, .5, 1]) {
+      const h = ndcToHand(nx, ny, aspect, K); if (h.y > 1 || h.y < 0 || Math.abs(h.x) > 1) continue; // di luar jangkauan bat
+      const b = handToBat(h.x, h.y, mz, aspect, K), d = [b.x, b.y - EYE_Y, b.z - EYE_Z], fwd = d[1] * f[1] + d[2] * f[2];
+      assert.ok(Math.abs(b.x / fwd / K.th - nx) < 1e-9 && Math.abs(((d[1] * up[1] + d[2] * up[2]) / fwd - K.cy) / K.tv - ny) < 1e-9, `aspect ${aspect} zum ${zum}`);
+    }
+  }
+  // jangkauan bat ke samping di layar tegak cukup untuk seluruh lebar meja (setengah lebar 0,76 m)
+  assert.ok(handToBat(1, .5, .5, 9 / 19.5, P).x > .5 && handToBat(1, .5, .5, 9 / 19.5).x < .4);
+});
+
 test('sisi jarak jauh tidak dipukul lokal, tapi near-miss-nya tetap dicatat', () => {
   const S = newState(); Object.assign(S, {ph: 'play', bn: 1, bx: 0, by: 1, bz: -1.5, last: 'h', gx: .4, gy: 1, gz: -1.5});
   assert.equal(tryHit(S, 'g', {swing: () => ({s: 1, vy: 0}), remote: s => s === 'g'}), false);
