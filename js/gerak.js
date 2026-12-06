@@ -9,6 +9,7 @@
 // Sumbu tokoh di pose diam: +y atas, +z depan, +x kiri tokoh. Rotasi dunia tulang = putaran dari pose diam (lihat Rangka di tokoh.js).
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
 import {TL, BR, clamp} from './physics.js';
+import {kulitJari, rancangGenggam} from './genggam.js';
 
 const V = () => new THREE.Vector3(), Q4 = () => new THREE.Quaternion();
 const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
@@ -60,9 +61,10 @@ function ik(A, T, a, b, pole, J, E) {
 }
 
 // lengkung jari [pangkal, tengah, ujung] dalam radian: telunjuk..kelingking, lalu jempol. rapat: seberapa jari dirapatkan (0 = renggang seperti pose diam)
+// sebar: geseran tiap jari ke arah jempol (radian); ibuQ: putaran pangkal jempol. Bentuk genggaman bat tidak ada di sini: dihitung dari bentuk
+// tangan dan bat (genggam.js) supaya jari menempel tanpa menembus; `genggam` hanya cadangan bila bentuk bat tidak diberikan.
 export const JARI = {
-  // shakehand: tiga jari melingkari gagang, telunjuk lurus menempel di karet backhand, jempol menempel di karet forehand
-  genggam: {j: [[.12, .16, .1], [1.3, 1.35, .55], [1.35, 1.4, .6], [1.35, 1.4, .65]], ibu: [.3, .1, .05], rapat: 1, telunjuk: .3},
+  genggam: {j: [[-.15, -.05, -.13], [.8, 1.03, .83], [.83, 1.06, .67], [1.47, .45, -.1]], ibu: [0, -.13, -.2], rapat: 1, sebar: [-.15, 0, 0, 0]},
   santai: {j: [[.38, .5, .3], [.46, .58, .34], [.54, .64, .38], [.6, .68, .4]], ibu: [.22, .2, .15], rapat: .8},
   kepal: {j: [[1.35, 1.6, 1], [1.4, 1.65, 1], [1.4, 1.65, 1], [1.4, 1.6, 1]], ibu: [.5, .5, .5], rapat: 1},
   datar: {j: [[.08, .1, .06], [.08, .1, .06], [.1, .1, .06], [.12, .12, .08]], ibu: [.05, .05, .05], rapat: .9}
@@ -81,6 +83,10 @@ export const SENDI = {
   rot: {min: -1.3, max: 1.15, nyaman: -.3, w: .16},
   tekuk: {min: .3, max: 2.45, nyaman: 1.5, w: .05}
 };
+// Letak bat di tangan (shakehand). sudut: gagang terhadap arah jari, di bidang telapak (gagang melintang miring dari pangkal telunjuk ke tumit
+// telapak sisi kelingking); angkat: ujung gagang sedikit menjauh dari tumit telapak; pusat: titik sumbu gagang [sepanjang jari, ke arah telunjuk]
+// dari pergelangan; kulit: tebal telapak dari bidang tulang; gagang: setengah tebal gagang (ukuran asli bat).
+const PEGANG = {sudut: .785, angkat: -.026, pusat: [.088, .019], kulit: .0175, gagang: .0115};
 // Orang pertama: letak bahu (meter ruang lengan) relatif kamera, dan seberapa jauh tangan dari bahu (bagian dari panjang lengan) sebelum badan ikut condong
 // Arah [ke luar, atas, maju]: lengan bawah saat forehand dan backhand, lengan bawah tangan bebas, dan lengan atas (bahu -> siku). turun: jarak bahu di bawah tepi layar
 export const FP = {lb: [[.72, .58, .4], [-.82, .52, .25]], bebas: [-.55, .5, .7], la: [.1, -.15, .98], turun: .08, w: 1.5, miring: [.55, -.6], wm: .5};
@@ -90,11 +96,14 @@ const luar = (v, lo, hi) => v < lo ? lo - v : v > hi ? v - hi : 0;
 const sendi = (v, J) => BATAS * luar(v, J.min, J.max) ** 2 + J.w * (v - J.nyaman) ** 2;
 const LAJU = [14, 16]; // rad/detik: laju terbesar putaran bilah dan putaran siku
 const NPSI = 24, NPHI = 16; // kisi pencarian: putaran bilah x putaran siku
+const Q_DIAM = new THREE.Quaternion(), SIMPAN = new Map(); // genggaman yang sudah dihitung, per tokoh, tangan, dan ukuran bat
 const TETANGGA = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]];
 
 export class Gerak {
-  constructor(tokoh) {
+  // bat: {skala, sdf} bentuk bat yang dipegang (skala relatif tangan; sdf = jarakBat di alat.js). Tanpa itu jari memakai bentuk cadangan.
+  constructor(tokoh, bat = null) {
     const R = this.R = tokoh.rangka, K = R.kepala, E = R.ekor, i = n => R.idx[n];
+    this.tokoh = tokoh; this.bat = bat; this.gg = {};
     this.u = tokoh.tinggi / 1.72;
     this.i = {akar: 0, tb: ['spine05', 'spine04', 'spine03', 'spine02', 'spine01'].map(i), leher: [i('neck01'), i('neck02')], kepala: i('head'), rahang: i('jaw')};
     this.sisi = {};
@@ -107,9 +116,12 @@ export class Gerak {
       const a0 = V().addVectors(K[jari[1][0]], K[jari[4][0]]).multiplyScalar(.5).sub(W).normalize();
       const li = V().subVectors(K[jari[1][0]], K[jari[4][0]]); li.addScaledVector(a0, -li.dot(a0)).normalize();
       const n0 = V().crossVectors(a0, li).multiplyScalar(sg).normalize();
-      // genggaman shakehand: bilah keluar di antara jempol dan telunjuk, hampir sejajar garis buku jari, sedikit condong ke arah jari
-      const g0 = V().copy(li).multiplyScalar(.64).addScaledVector(a0, .77).normalize();
-      const telapak = V().copy(W).addScaledVector(a0, .06 * this.u).addScaledVector(n0, .027 * this.u); // pusat genggaman: sumbu gagang di tengah telapak
+      // genggaman shakehand: bilah keluar di antara jempol dan telunjuk. g0 = arah gagang -> ujung bilah, ng = arah muka forehand (hampir = arah telapak)
+      const ca = Math.cos(PEGANG.angkat), g0 = V().copy(a0).multiplyScalar(Math.cos(PEGANG.sudut) * ca).addScaledVector(li, Math.sin(PEGANG.sudut) * ca).addScaledVector(n0, Math.sin(PEGANG.angkat)).normalize();
+      const ng = V().copy(n0).addScaledVector(g0, -n0.dot(g0)).normalize();
+      // pusat genggaman: titik di sumbu gagang; punggung gagang menempel di kulit telapak
+      const telapak = V().copy(W).addScaledVector(a0, PEGANG.pusat[0] * this.u).addScaledVector(li, PEGANG.pusat[1] * this.u).addScaledVector(n0, (PEGANG.kulit + PEGANG.gagang * (bat ? bat.skala : 1)) * this.u);
+      const tengah = V().addScaledVector(a0, .06 * this.u).addScaledVector(n0, -.003 * this.u); // tengah telapak terbuka (tempat bola servis), relatif pergelangan
       // sudut tiap jari terhadap arah tangan di bidang telapak (jari merenggang di pose diam): dipakai untuk merapatkan jari
       const rapat = jari.map((f, k) => { if (k === 0) return 0; const d = V().subVectors(E[f[0]], K[f[0]]); d.addScaledVector(n0, -d.dot(n0)).normalize(); return Math.atan2(V().crossVectors(a0, d).dot(n0), a0.dot(d)); });
       const sumbuJari = jari.map((f, k) => k === 0
@@ -120,10 +132,10 @@ export class Gerak {
           pa1: b('upperleg01'), pa2: b('upperleg02'), bt1: b('lowerleg01'), bt2: b('lowerleg02'), kaki: b('foot'), jariKaki: b('toe1-1'),
           mata: b('eye'), kelopakA: b('orbicularis03'), kelopakB: b('orbicularis04')},
         jari, sumbuJari, rapat, li0: li.clone(), la: u0.length(), lb: f0.length(), u0: u0.clone().normalize(), f0: f0.clone().normalize(),
-        Fu: basis(u0, h0, Q4()).invert(), Ff: basis(f0, h0, Q4()).invert(), Ftangan: basis(g0, n0, Q4()).invert(), Fdatar: basis(a0, n0, Q4()).invert(),
-        a0, n0, telapak: telapak.sub(W), // relatif pergelangan
-        // tangan di kerangka genggaman (g0, n0, g0 x n0): arah jari, garis buku jari, pusat genggaman, dan titik tengah telapak terbuka (bola servis)
-        kA: ke(a0, g0, n0), kL: ke(li, g0, n0), kTel: ke(telapak, g0, n0), kDatar: ke(V().copy(telapak).addScaledVector(n0, -.03 * this.u), g0, n0),
+        Fu: basis(u0, h0, Q4()).invert(), Ff: basis(f0, h0, Q4()).invert(), Ftangan: basis(g0, ng, Q4()).invert(), Fdatar: basis(a0, n0, Q4()).invert(),
+        a0, n0, g0, ng, telapak: telapak.sub(W), // relatif pergelangan
+        // tangan di kerangka genggaman (g0, ng, g0 x ng): arah jari, garis buku jari, pusat genggaman, dan titik tengah telapak terbuka (bola servis)
+        kA: ke(a0, g0, ng), kL: ke(li, g0, ng), kTel: ke(telapak, g0, ng), kDatar: ke(tengah, g0, ng),
         lp: t0.length(), lt: s0.length(), t0: t0.clone().normalize(), s0: s0.clone().normalize(),
         Fp: basis(t0, AX, Q4()).invert(), Fs: basis(s0, AX, Q4()).invert(), mataKaki: An.y, pinggulX: H.x, kakiX: An.x, kakiZ: An.z - K[0].z};
     }
@@ -132,10 +144,11 @@ export class Gerak {
     this.st = null; this.kedip = 2 + Math.random() * 3; this.t = Math.random() * 10;
     this.P = {sh: V(), el: V(), en: V(), pole: V(), hip: V(), kn: V(), an: V(), tgt: V(), d: V(), ba: V(), bd: V()};
     this.Qt = {akar: Q4(), dada: Q4(), tangan: Q4(), tbebas: Q4(), a: Q4(), b: Q4(), c: Q4(), kepala: Q4()};
-    this.jariNow = {L: {...JSON.parse(JSON.stringify(JARI.santai)), telunjuk: 0}, R: {...JSON.parse(JSON.stringify(JARI.santai)), telunjuk: 0}};
+    const awal = () => ({j: JARI.santai.j.map(c => c.slice()), ibu: JARI.santai.ibu.slice(), rapat: JARI.santai.rapat, sebar: [0, 0, 0, 0], ibuQ: Q4()});
+    this.jariNow = {L: awal(), R: awal()};
     // keadaan pemecah tiap lengan: putaran bilah (psi) dan putaran siku (phi) yang dihaluskan; sudut sendi terakhir (untuk audit); arah bilah hasil
     this.ls = {L: {psi: 0, phi: 0, el: V(), baru: true}, R: {psi: 0, phi: 0, el: V(), baru: true}};
-    this.sudut = {L: {}, R: {}}; this.bu = {L: V(0, 1, 0), R: V(0, 1, 0)};
+    this.sudut = {L: {}, R: {}}; this.bu = {L: V(0, 1, 0), R: V(0, 1, 0)}; this.pas = {L: V(), R: V()}; // arah bilah dan titik pergelangan hasil pemecah
     this.k = {S: null, T: null, sh: null, rr: 0, tekuk: 0, kurang: 0, minR: 0, maxR: 1};
     this.Th = {C: V(), bn: V(), jarak: 0, geser: 0, tel: null, badan: null}; this.Tb = {C: V(), bn: V(), jarak: 0, geser: 0, tel: null, badan: null};
     this.gelang = {L: {naik: 0, maju: 0}, R: {naik: 0, maju: 0}}; // gelang bahu: ikut terangkat dan maju saat lengan diangkat atau menjangkau
@@ -144,10 +157,12 @@ export class Gerak {
   // jari: kejar bentuk tujuan pelan-pelan, lalu putar tiap ruas mengelilingi sumbu tekuknya
   jari(s, Qtangan, bentuk, dt) {
     const S = this.sisi[s], R = this.R, now = this.jariNow[s], k = ease(dt, 14);
-    now.rapat += ((bentuk.rapat ?? 0) - now.rapat) * k; now.telunjuk += ((bentuk.telunjuk || 0) - now.telunjuk) * k; // telunjuk: dibuka ke arah jempol (menempel di karet)
+    now.rapat += ((bentuk.rapat ?? 0) - now.rapat) * k; now.ibuQ.slerp(bentuk.ibuQ || Q_DIAM, k);
     for (let f = 0; f < 5; f++) {
       const tgt = f === 0 ? bentuk.ibu : bentuk.j[f - 1], cur = f === 0 ? now.ibu : now.j[f - 1];
-      _t.copy(Qtangan); if (f) _t.multiply(_r.setFromAxisAngle(S.n0, -S.rapat[f] * now.rapat + (f === 1 ? S.sg * now.telunjuk : 0)));
+      _t.copy(Qtangan);
+      if (f) { now.sebar[f - 1] += ((bentuk.sebar ? bentuk.sebar[f - 1] : 0) - now.sebar[f - 1]) * k; _t.multiply(_r.setFromAxisAngle(S.n0, -S.rapat[f] * now.rapat + S.sg * now.sebar[f - 1])); }
+      else _t.multiply(now.ibuQ);
       let sum = 0;
       for (let j = 0; j < 3; j++) {
         cur[j] += (tgt[j] - cur[j]) * k; sum += cur[j];
@@ -156,8 +171,28 @@ export class Gerak {
     }
   }
 
+  // Bentuk jari yang memegang bat: dihitung sekali per tangan dari kulit tangan dan bentuk bat (genggam.js), jadi jari menempel tanpa menembus.
+  // jarak: pusat bilah -> pusat genggaman sepanjang gagang.
+  genggaman(sd, jarak) {
+    if (this.gg[sd]) return this.gg[sd];
+    let bentuk = JARI.genggam;
+    if (this.bat) {
+      const S = this.sisi[sd], T = this.tokoh, kunci = [T.id, sd, this.bat.skala, jarak.toFixed(4)].join('|');
+      bentuk = SIMPAN.get(kunci);
+      if (!bentuk) {
+        const mesh = T.meshes['kulit.' + sd] || T.meshes.kulit, kulit = mesh && kulitJari(this.R, S, mesh);
+        const C = V().copy(this.R.kepala[S.b.pt]).add(S.telapak).addScaledVector(S.g0, jarak);
+        bentuk = kulit ? rancangGenggam(this.R, S, kulit, {C, g0: S.g0, n: S.ng, bx: V().crossVectors(S.g0, S.ng), skala: this.bat.skala, sdf: this.bat.sdf}) : JARI.genggam;
+        SIMPAN.set(kunci, bentuk);
+      }
+    }
+    return this.gg[sd] = bentuk;
+  }
+
   // Lengan dengan siku di El dan pergelangan ke arah W, orientasi tangan Qh. Tulang lengan atas dan bawah dibagi dua supaya puntiran tersebar.
-  lengan(s, El, W, Qh) {
+  // pas: titik pergelangan yang tepat menurut genggaman. Puntiran lengan menggeser ujung lengan bawah beberapa milimeter; tangan ditaruh persis di
+  // titik itu (paling jauh 8 mm) supaya jari yang dihitung menempel di bat benar-benar menempel.
+  lengan(s, El, W, Qh, pas) {
     const S = this.sisi[s], R = this.R, b = S.b;
     const sh = R.pangkal(b.la1);
     const u = _u1.subVectors(El, sh), f = _f1.subVectors(W, El), h = _h1.crossVectors(u, f);
@@ -170,7 +205,8 @@ export class Gerak {
     // lengan bawah: putaran telapak (pronasi) sebagian besar di ruas dekat pergelangan
     R.set(b.lb1, Qf);
     _q.copy(Qf).invert().multiply(Qh); puntir(_q, S.f0, _r); _t.identity().slerp(_r, .75);
-    R.set(b.lb2, _q.copy(Qf).multiply(_t)); R.set(b.pt, Qh);
+    R.set(b.lb2, _q.copy(Qf).multiply(_t)); R.lekat(b.pt); R.set(b.pt, Qh);
+    if (pas) { const X = R.X[b.pt], d = _a.subVectors(pas, X).length(); if (d > 1e-5) R.taruh(b.pt, _b.copy(X).addScaledVector(_a, Math.min(1, .008 * this.u / d))); }
   }
 
   // ---------- pemecah lengan ----------
@@ -269,7 +305,7 @@ export class Gerak {
     st.baru = false;
     this._phi(st.phi, true); this.sudut[s].biaya += c0;
     st.el.subVectors(L.E, this.k.sh);
-    P.el.copy(L.E); P.en.copy(L.Wr); this.bu[s].copy(L.bu);
+    P.el.copy(L.E); P.en.copy(L.Wr); this.bu[s].copy(L.bu); this.pas[s].copy(L.W);
     return arahkan(S.Ftangan, L.bu, T.bn, out);
   }
   // Seberapa jauh tangan sudah berputar ke backhand (0..1), dilihat dari letak bat terhadap badan: di samping badan = forehand, di depan perut = backhand,
@@ -346,8 +382,8 @@ export class Gerak {
     const badan = {a: ba, d: bd, l2: bd.lengthSq() || 1, r: .17 * u};
     Th.badan = badan;
     const Qh = this.raih(hn, Th, Qd, dt, this.Qt.tangan);
-    this.lengan(hn, P.el, P.en, Qh);
-    this.jari(hn, Qh, JARI.genggam, dt);
+    this.lengan(hn, P.el, P.en, Qh, this.pas[hn]);
+    this.jari(hn, Qh, this.genggaman(hn, I.jarak), dt);
     // 4. lengan bebas: santai di depan pinggang sebagai penyeimbang; saat servis memegang lalu melempar bola; mengepal saat menang poin
     this.bahu(fn, dt);
     const Qb = this.Qt.tbebas, B = I.bola, shf = R.pangkal(Sf.b.la1);
@@ -457,7 +493,7 @@ export class Gerak {
       f.baru = false;
       taruh(f.sh);
       this.raih(sd, T, Q, dt, out);
-      this.lengan(sd, P.el, P.en, out);
+      this.lengan(sd, P.el, P.en, out, this.pas[sd]);
     };
     const Th = this.Th; Th.C.copy(I.pusat); Th.bn.copy(I.bn); Th.jarak = I.jarak; Th.geser = I.geser || 0; Th.badan = null;
     // arah lengan bawah yang khas dilihat dari mata pemain: forehand hampir tegak dari bawah, backhand menyilang dari sisi tangan pemukul
@@ -467,7 +503,7 @@ export class Gerak {
     fpH.f.set(s * hs * (fx > 0 ? fx * (1 - .8 * fp.pg) : fx), A[1] + (B2[1] - A[1]) * tb, -s * (A[2] + (B2[2] - A[2]) * tb)).normalize(); fpH.w = FP.w;
     Th.fp = fpH; Th.wpsi = FP.wm; Th.psi0 = (FP.miring[0] * (1 - .8 * fp.pg) * (1 - tb) + FP.miring[1] * tb) * s * hs * I.bn.z; // ujung bilah condong ke luar (forehand) / ke dalam (backhand)
     satu(hn, Th, s * hs, this.Qt.tangan);
-    this.jari(hn, this.Qt.tangan, JARI.genggam, dt);
+    this.jari(hn, this.Qt.tangan, this.genggaman(hn, I.jarak), dt);
     if (I.bebas) {
       const Sf = this.sisi[fn], B = I.bebas, Tb = this.Tb;
       if (!this.bebasLalu) { this.ls[fn].baru = true; fp[fn].baru = true; }

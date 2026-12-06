@@ -76,33 +76,44 @@ export function buatBola() {
 
 // ---------- bat ----------
 // Sumbu lokal: +y gagang -> ujung bilah, +z karet merah (forehand). Pusat bilah di titik asal. userData.badan diputar di sumbu y untuk membalik sisi.
+const RX = .075, RY = .0785, yLeher = -.066, yG0 = -.078, yG1 = -.178, aLeher = 2.72; // aLeher: sudut tempat bilah mulai menyempit ke leher
+const T_KAYU = .003, T_KARET = .0038, L_LEHER = .0135, T_GAGANG = .0055, BEVEL = [.003, .0022]; // setengah tebal kayu, tebal karet, setengah lebar leher, tebal belah gagang, bevel [tebal, lebar]
+const PROF = [[yG0 + .004, .0135], [yG0 - .012, .0128], [yG0 - .045, .0122], [yG0 - .08, .0142], [yG1, .0168]]; // gagang melebar ke ujung: [y, setengah lebar]
+// Jarak bertanda dari titik (koordinat lokal bat, ukuran asli) ke permukaan bat: negatif = di dalam. Dipakai untuk menutup jari tepat sampai menyentuh bat.
+const kotak = (a, b, c) => Math.hypot(Math.max(a, 0), Math.max(b, 0), Math.max(c, 0)) + Math.min(Math.max(a, b, c), 0);
+export function jarakBat(x, y, z) {
+  const ax = Math.abs(x), az = Math.abs(z), e = (Math.hypot(x / RX, y / RY) - 1) * RX, yc = Math.min(PROF[0][0], Math.max(yG1, y));
+  let w = PROF[PROF.length - 1][1];
+  for (let i = 0; i < PROF.length - 1; i++) if (yc <= PROF[i][0] && yc >= PROF[i + 1][0]) { w = PROF[i][1] + (PROF[i + 1][1] - PROF[i][1]) * (PROF[i][0] - yc) / (PROF[i][0] - PROF[i + 1][0]); break; }
+  const tg = (PROF[0][0] + yG1) / 2, tl = (yLeher + yG1) / 2;
+  return Math.min(kotak(e, az - T_KAYU - T_KARET, yLeher + .004 - y), kotak(e, az - T_KAYU, RY * Math.cos(aLeher) - y), // karet, lalu kayu bilah di bawah garis karet
+    kotak(ax - w - BEVEL[1], az - T_KAYU - T_GAGANG - BEVEL[0], Math.abs(y - tg) - (PROF[0][0] - yG1) / 2), kotak(ax - L_LEHER, az - T_KAYU, Math.abs(y - tl) - (yLeher - yG1) / 2)); // gagang, leher
+}
 export function buatBat() {
   const g = new THREE.Group(), badan = new THREE.Group(); g.add(badan);
-  const RX = .075, RY = .0785, yLeher = -.066, yG0 = -.078, yG1 = -.178;
   const lingkar = (sh, a0, a1, n = 40) => { for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; sh.lineTo(RX * Math.sin(a) * (1 - .05 * Math.cos(a)), RY * Math.cos(a)); } }; // sedikit lebih lebar di bawah, seperti bilah asli
-  const aLeher = 2.72; // sudut tempat bilah mulai menyempit ke leher
   // kayu: bilah + leher sampai ujung gagang
-  const kayuS = new THREE.Shape(); kayuS.moveTo(-.0135, yG1); kayuS.lineTo(-.0135, yLeher - .004);
-  lingkar(kayuS, -aLeher, aLeher); kayuS.lineTo(.0135, yLeher - .004); kayuS.lineTo(.0135, yG1); kayuS.closePath();
-  const kayu = new THREE.Mesh(new THREE.ExtrudeGeometry(kayuS, {depth: .006, bevelEnabled: false, curveSegments: 4}), S(0xc79a5b, {roughness: .65}));
-  kayu.position.z = -.003; badan.add(kayu);
+  const kayuS = new THREE.Shape(); kayuS.moveTo(-L_LEHER, yG1); kayuS.lineTo(-L_LEHER, yLeher - .004);
+  lingkar(kayuS, -aLeher, aLeher); kayuS.lineTo(L_LEHER, yLeher - .004); kayuS.lineTo(L_LEHER, yG1); kayuS.closePath();
+  const kayu = new THREE.Mesh(new THREE.ExtrudeGeometry(kayuS, {depth: 2 * T_KAYU, bevelEnabled: false, curveSegments: 4}), S(0xc79a5b, {roughness: .65}));
+  kayu.position.z = -T_KAYU; badan.add(kayu);
   // karet: bilah saja, dipotong lurus di garis leher
   const karetS = new THREE.Shape(); const xa = RX * Math.sin(aLeher) * (1 + .05 * .91);
   karetS.moveTo(-xa * .9, yLeher + .004); lingkar(karetS, -aLeher + .05, aLeher - .05); karetS.lineTo(xa * .9, yLeher + .004); karetS.closePath();
-  const karetG = new THREE.ExtrudeGeometry(karetS, {depth: .0038, bevelEnabled: false, curveSegments: 4});
+  const karetG = new THREE.ExtrudeGeometry(karetS, {depth: T_KARET, bevelEnabled: false, curveSegments: 4});
   const spons = S(0xe8b04a, {roughness: .9});
-  const merah = new THREE.Mesh(karetG, [S(0xc81e1e, {roughness: .5}), spons]); merah.position.z = .003;
-  const hitam = new THREE.Mesh(karetG, [S(0x16181c, {roughness: .45}), spons]); hitam.position.z = -.003; hitam.rotation.y = Math.PI;
+  const merah = new THREE.Mesh(karetG, [S(0xc81e1e, {roughness: .5}), spons]); merah.position.z = T_KAYU;
+  const hitam = new THREE.Mesh(karetG, [S(0x16181c, {roughness: .45}), spons]); hitam.position.z = -T_KAYU; hitam.rotation.y = Math.PI;
   badan.add(merah, hitam);
   // gagang melebar ke ujung (flared): dua belah kayu berlapis di kedua sisi
-  const gagS = new THREE.Shape(); const prof = [[yG0 + .004, .0135], [yG0 - .012, .0128], [yG0 - .045, .0122], [yG0 - .08, .0142], [yG1, .0168]];
+  const gagS = new THREE.Shape(), prof = PROF;
   gagS.moveTo(-prof[0][1], prof[0][0]); for (const [y, x] of prof.slice(1)) gagS.lineTo(-x, y); for (const [y, x] of prof.slice().reverse()) gagS.lineTo(x, y); gagS.closePath();
   const garis = canvasTex(64, 8, (c, w, h) => { c.fillStyle = '#b98248'; c.fillRect(0, 0, w, h); c.fillStyle = '#5a3418'; c.fillRect(w * .3, 0, w * .09, h); c.fillRect(w * .61, 0, w * .09, h); c.fillStyle = '#e2bb85'; c.fillRect(w * .46, 0, w * .08, h); }, {repeat: [1 / .0336, 1], aniso: 2});
   garis.offset.x = .5;
-  const gagG = new THREE.ExtrudeGeometry(gagS, {depth: .0055, bevelEnabled: true, bevelThickness: .003, bevelSize: .0022, bevelSegments: 3, curveSegments: 4});
+  const gagG = new THREE.ExtrudeGeometry(gagS, {depth: T_GAGANG, bevelEnabled: true, bevelThickness: BEVEL[0], bevelSize: BEVEL[1], bevelSegments: 3, curveSegments: 4});
   const gagM = S(0xffffff, {map: garis, roughness: .55});
-  for (const s of [1, -1]) { const m = new THREE.Mesh(gagG, gagM); m.position.z = s * .003; if (s < 0) m.rotation.y = Math.PI; badan.add(m);
-    const lensa = new THREE.Mesh(new THREE.CylinderGeometry(.0065, .0065, .001, 16), S(0xd8dde6, {metalness: .9, roughness: .25})); lensa.rotation.x = Math.PI / 2; lensa.scale.y = 1; lensa.position.set(0, yG0 - .02, s * (.003 + .0086)); badan.add(lensa); }
+  for (const s of [1, -1]) { const m = new THREE.Mesh(gagG, gagM); m.position.z = s * T_KAYU; if (s < 0) m.rotation.y = Math.PI; badan.add(m);
+    const lensa = new THREE.Mesh(new THREE.CylinderGeometry(.0065, .0065, .001, 16), S(0xd8dde6, {metalness: .9, roughness: .25})); lensa.rotation.x = Math.PI / 2; lensa.scale.y = 1; lensa.position.set(0, yG0 - .02, s * (T_KAYU + T_GAGANG + BEVEL[0] + .0001)); badan.add(lensa); }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   g.scale.setScalar(BIG); g.userData.badan = badan;
   return g;
