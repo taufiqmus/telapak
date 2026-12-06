@@ -153,6 +153,7 @@ export function createScene(cv) {
   const KAM0 = {tv: Math.tan(FOV * Math.PI / 360), cy: 0}; // bingkai kamera pemain bila pemanggil tidak memberi
   // ekspresi tiap sisi (lihat emosi.js): jenis yang sedang dimainkan, waktunya, bobot (dipudarkan saat harus berhenti), saluran geraknya, tempat badan saat mulai,
   // lonjakan kecil saat lawan memukul (split step), jeda sampai gerak iseng berikutnya, dan poin beruntun (+ menang, - kalah)
+  const AMAN0 = {x0: 0, y0: 0, x1: 1, y1: 1};
   const emoBaru = () => ({jenis: '', t: 0, w: 0, o: saluran(), jx: 0, jz: 0, hop: 9, iseng: 2 + Math.random() * 4, runtun: 0, jeda: 0});
   const emo = {h: emoBaru(), g: emoBaru()};
   let faseLalu = '', tepiLalu = 0, tTepi = 9;
@@ -339,9 +340,15 @@ export function createScene(cv) {
         if (!post) { renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); }
         cam.aspect = w / h;
         const pamer = !F.inGame, tv = v.side === 'tv' || pamer, s = v.side === 'h' ? 1 : -1;
-        if (pamer) { // menu: kamera mengitari meja pelan-pelan, meja digeser ke kanan layar supaya tidak tertutup panel menu
-          const a = waktu * .07 + .9; cam.fov = 36; cam.position.set(Math.sin(a) * 5.6, 2.1 + .3 * Math.sin(waktu * .11), Math.cos(a) * 5.6);
-          cam.lookAt(0, .95, 0); cam.updateMatrixWorld(); cam.position.addScaledVector(P.a.setFromMatrixColumn(cam.matrixWorld, 0), w > h * 1.2 ? -1.1 : 0);
+        let gx = 0, gy = 0;
+        if (pamer) { // menu: kamera mengitari meja pelan-pelan. Meja dan kedua pemain dipaskan ke bagian layar yang tidak tertutup menu (F.aman, pecahan layar):
+          // jarak dan sudut lensa dipilih supaya muat di sana, lalu lensa digeser supaya pusat pandang jatuh di tengah bagian itu
+          const A = F.aman || AMAN0, fw = Math.max(.2, A.x1 - A.x0), fh = Math.max(.2, A.y1 - A.y0), sempit = fw * w / h, d = 5.6;
+          // bagian bebas yang sempit (layar tegak): kamera tidak mengitari, hanya berayun di belakang ujung meja, supaya meja memanjang menjauhi kamera dan muat
+          const tegak = clamp((1.15 - sempit) / .3), a = (waktu * .07 + .9) * (1 - tegak) + tegak * .42 * Math.sin(waktu * .09), r = 2.3 - .85 * tegak;
+          cam.fov = clamp(2 * Math.atan(Math.max(r / d / sempit, 1.25 / d / fh)) * 180 / Math.PI, 20, 95);
+          cam.position.set(Math.sin(a) * d, 2.1 + .3 * Math.sin(waktu * .11), Math.cos(a) * d); cam.lookAt(0, .95, 0);
+          gx = A.x0 + A.x1 - 1; gy = 1 - A.y0 - A.y1;
         } else if (F.kamera) { // kamera bebas (uji otomatis)
           cam.fov = F.kamera.fov || 30; cam.position.set(...F.kamera.p); cam.lookAt(...F.kamera.l);
         } else if (tv) { // tayangan ulang: kamera siaran dari samping, mengikuti bola sedikit
@@ -352,6 +359,7 @@ export function createScene(cv) {
           cam.lookAt(ex, LOOK_Y + e.y, s * LOOK_Z);
         }
         cam.updateProjectionMatrix(); cam.updateMatrixWorld(); camPos.setFromMatrixPosition(cam.matrixWorld);
+        if (gx || gy) { cam.projectionMatrix.elements[8] = -gx; cam.projectionMatrix.elements[9] = -gy; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); }
         if (!tv && !F.kamera && K.cy) { // lensa geser: bingkai naik (layar tegak) atau turun (layar lebar yang diperbesar); sumbu pandang dan tepi bawah tetap
           cam.projectionMatrix.elements[9] = K.cy / K.tv; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
         }

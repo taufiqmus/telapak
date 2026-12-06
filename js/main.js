@@ -56,6 +56,15 @@ function go(to) {
   if (document.activeElement) document.activeElement.blur(); // supaya Spasi tidak menekan tombol yang sudah hilang
   jagaLayar();
 }
+// Bagian layar yang tidak tertutup menu (pecahan lebar dan tinggi layar), supaya arena di belakangnya dibingkai di sana: di kanan kolom menu (layar mendatar)
+// atau di atas lembar menu (layar tegak). Dialog di tengah layar tidak dihitung.
+function areaBebas() {
+  const p = PANELS.includes(screenNow) && $(screenNow);
+  if (!p || p.classList.contains('dialog')) return null;
+  const r = p.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+  if (r.width >= W - 2) return r.top > H * .12 ? {x0: 0, y0: 0, x1: 1, y1: r.top / H} : null; // lembar dari bawah; kalau hampir menutup layar, biarkan di tengah
+  return r.right < W * .8 ? {x0: r.right / W, y0: 0, x1: 1, y1: 1} : null;
+}
 // Selagi main, layar tidak boleh meredup atau terkunci: dengan kontrol kamera tangan pemain tidak menyentuh perangkat sama sekali.
 let kunciLayar = null;
 async function jagaLayar() {
@@ -209,6 +218,7 @@ function renderBagan() {
   else {
     ket = `${BABAK[r]}: kamu melawan ${o.nama}.` + (r === 2 && K.gim > 1 ? ` Final dimainkan sampai menang ${K.gim} gim.` : '');
     W.append(el('b', '', o.nama), el('span', '', o.gaya + '.'), el('span', 'ket', kj.kenal[o.id] ? 'Kelemahan: ' + o.kelemahan.toLowerCase() + '.' : 'Kelemahannya baru kelihatan setelah kamu melawannya.'));
+    view.setLook('g', o.id, o); // lawan berikutnya sudah berdiri di meja di belakang menu
     $('kMain').firstChild.textContent = 'Main ' + BABAK[r].toLowerCase(); setText('kMainK', `Lawan ${o.nama} · sampai ${$('win').value} poin`);
   }
   setText('kKet', ket);
@@ -406,6 +416,13 @@ async function recalibrate() {
   if (screenNow === 'pause') go('main');
   setPause(true); await calibrate(); setPause(false);
 }
+function kembali() { // Esc: satu langkah mundur dari layar mana pun
+  if (screenNow === 'settings') go(setFrom);
+  else if (screenNow === 'karier') { if ($('kBagan').hidden) go('menu'); else renderKarier(); }
+  else if (screenNow === 'stats') go('menu');
+  else if (screenNow === 'pause') resume();
+  else if (screenNow === 'main') openPause();
+}
 function openPause() { if (screenNow === 'main' && S.ph !== 'wait' && !calMsg) { setPause(true); go('pause'); } }
 function resume() { if (screenNow === 'pause') { setPause(false); go('main'); } }
 function again() {
@@ -441,6 +458,7 @@ const simpanSet = () => { try { localStorage.setItem(SETKEY, JSON.stringify(Obje
 for (const id of SETEL) $(id).addEventListener('change', simpanSet);
 snd.setSound($('sound').checked);
 addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !e.repeat) { if (document.activeElement) document.activeElement.blur(); return kembali(); }
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,select,button,summary')) return;
   const k = e.key.toLowerCase();
   if (k === ' ') { e.preventDefault(); if (replay) replay = null; else if (screenNow === 'result') again(); else resume(); }
@@ -747,7 +765,7 @@ function tick(now) {
   }
   const views = replay || DBG && (DBG.tv || DBG.cam) ? [{side: 'tv', x: 0, y: 0, w: 1, h: 1}] : duo ? [{side: 'h', x: 0, y: 0, w: .5, h: 1}, {side: 'g', x: .5, y: 0, w: .5, h: 1}] : [{side: ownSide(), x: 0, y: 0, w: 1, h: 1}];
   view.draw({D, bats, views, hands: duo ? {h: S.hh, g: S.gh} : {h: S.hh, g: S.gh, [ownSide()]: myHand()},
-    eyes: replay ? {h: ZERO, g: ZERO} : {h: {x: S.hex, y: S.hey}, g: {x: S.gex, y: S.gey}, ...eye}, inGame: !!role && screenNow !== 'wait', dt, reduced: reduced.matches, anim: {g: role === 'cpu'}, sifat: {g: cpu && cpu.p.sifat}, kamera: DBG && DBG.cam, kam: KAM});
+    eyes: replay ? {h: ZERO, g: ZERO} : {h: {x: S.hex, y: S.hey}, g: {x: S.gex, y: S.gey}, ...eye}, inGame: !!role && screenNow !== 'wait', dt, reduced: reduced.matches, anim: {g: role === 'cpu'}, sifat: {g: cpu && cpu.p.sifat}, aman: role ? null : areaBebas(), kamera: DBG && DBG.cam, kam: KAM});
   hud();
   snd.ambience(!!role && screenNow === 'main' && !S.paused, S.ph === 'play' ? S.rally / 8 : 0);
   drawPip();
@@ -791,5 +809,19 @@ $('gfx').value = GFX[localStorage.getItem('telapak-gfx')] ? localStorage.getItem
 const applyGfx = () => { view.setQuality($('gfx').value); setText('gfxK', GFX[$('gfx').value]); localStorage.setItem('telapak-gfx', $('gfx').value); };
 $('gfx').addEventListener('change', applyGfx); applyGfx();
 document.querySelectorAll('select.seg').forEach(segmen);
+// Pengaturan dibagi per kelompok: tiap fieldset jadi satu tab, hanya satu yang tampil
+{
+  const bar = $('setTab'), kel = [...document.querySelectorAll('#set > fieldset')];
+  const pilih = i => kel.forEach((f, j) => { f.hidden = j !== i; bar.children[j].setAttribute('aria-selected', String(j === i)); bar.children[j].tabIndex = j === i ? 0 : -1; });
+  kel.forEach((f, i) => {
+    const b = document.createElement('button'), lg = f.querySelector('legend');
+    b.type = 'button'; b.textContent = lg.textContent; b.id = 'tab' + i; b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', f.id = 'kel' + i);
+    f.setAttribute('role', 'tabpanel'); f.setAttribute('aria-labelledby', b.id);
+    b.onclick = () => pilih(i);
+    b.onkeydown = e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const j = (i + d + kel.length) % kel.length; pilih(j); bar.children[j].focus(); } };
+    bar.append(b);
+  });
+  pilih(0);
+}
 menuHighlight(); ringkas(); ringkasKarier();
 requestAnimationFrame(tick);
