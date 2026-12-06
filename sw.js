@@ -1,7 +1,7 @@
 // Service worker: game bisa dibuka lagi tanpa internet setelah sekali dimuat.
 // File game sendiri: jaringan dulu (rilis baru langsung terpakai), cache hanya cadangan saat offline.
 // Pustaka dan model dari CDN: alamatnya berversi dan tidak pernah berubah, jadi cache dulu.
-const CACHE = 'telapak-v4'; // ganti bila daftar SHELL berubah
+const CACHE = 'telapak-v5'; // ganti bila daftar SHELL berubah
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'js/main.js', 'js/physics.js', 'js/pose.js', 'js/cpu.js', 'js/scene.js', 'js/arena.js', 'js/alat.js', 'js/tokoh.js', 'js/gerak.js', 'js/net.js', 'js/audio.js', 'js/store.js',
   'assets/tokoh/aset.json', 'assets/tokoh/aset.bin']; // tokoh dan teksturnya ikut tersimpan saat pertama dipakai
 const CDN = ['cdn.jsdelivr.net', 'unpkg.com', 'storage.googleapis.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
