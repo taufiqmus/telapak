@@ -283,6 +283,7 @@ export function createScene(cv) {
     g.visible = false; scene.add(g); return g;
   });
   for (const o of [piala, ...medali]) redam(o);
+  const PODTANGAN = [.4, .66, .16]; // sasaran tangan pemukul perak/perunggu: [ke samping, tinggi (m), ke depan] dari jangkar badan
   const slot = [null, null, null]; // {T: tokoh, G: Gerak, emo: {jenis, t, o}, id}
   let upac = null; // {t: waktu sejak mulai, daftar} selama upacara berjalan
   async function isiSlot(i, d) {
@@ -306,10 +307,12 @@ export function createScene(cv) {
     if (i === 0) nilaiEmosi('piala', S.t % EMOSI.piala.d, o, clamp(S.t / .8));
     else { const urut = i === 1 ? ['lambai', '', 'tepuk', ''] : ['', 'lambai', '', 'tepuk'], d = 2.6, k = Math.floor(S.t / d) % 4; nilaiEmosi(urut[k], S.t % d, o); }
     // tangan pemukul: piala diangkat di atas kepala, atau menggantung di samping paha
-    if (i === 0) _hp.set(hs * .12, 1.95 + .03 * Math.sin(S.t * 3), TL / 2 + .62); else _hp.set(hs * .1, .78, TL / 2 + .66);
+    // perak/perunggu: badan dijangkar di tengah balok dan tangan menggantung di samping paha, di luar badan (bukan di depan pinggul, lengan tertanam)
+    const z0 = TL / 2 + .7, jangkar = i ? {x: 0, z: z0, w: 1} : null;
+    if (i === 0) _hp.set(hs * .12, 1.95 + .03 * Math.sin(S.t * 3), TL / 2 + .62); else _hp.set(hs * PODTANGAN[0], PODTANGAN[1], z0 - PODTANGAN[2]);
     muka(1, hs, 0, .2, .55, _bnp);
     T.g.worldToLocal(_lk.copy(camPos));
-    G.pose({s: 1, hs, pusat: _hp, bn: _bnp, jarak: GENGGAM - .072 + .072 * SKALA_TP, geser: 0, bh: false, balik: 0, ayun: 0, e: {x: 0, y: 0}, look: _lk, play: false, dt, bola: null, emo: o, tegak: 1});
+    G.pose({s: 1, hs, pusat: _hp, bn: _bnp, jarak: GENGGAM - .072 + .072 * SKALA_TP, geser: 0, bh: false, balik: 0, ayun: 0, e: {x: 0, y: 0}, look: _lk, play: false, dt, bola: null, emo: o, tegak: 1, jangkar});
     // putar 180° dan pindahkan ke atas balok
     T.g.rotation.set(0, Math.PI, 0); T.g.position.set(b.x + G.st.x, b.h, b.z + G.st.z); T.g.updateMatrixWorld(true);
     const R = G.R, hn = hs === 1 ? 'R' : 'L', Sd = G.sisi[hn];
