@@ -154,7 +154,7 @@ export class Gerak {
     this.sudut = {L: {}, R: {}}; this.bu = {L: V(0, 1, 0), R: V(0, 1, 0)}; this.pas = {L: V(), R: V()}; // arah bilah dan titik pergelangan hasil pemecah
     this.k = {S: null, T: null, sh: null, rr: 0, tekuk: 0, kurang: 0, minR: 0, maxR: 1};
     this.Th = {C: V(), bn: V(), jarak: 0, geser: 0, tel: null, badan: null}; this.Tb = {C: V(), bn: V(), jarak: 0, geser: 0, tel: null, badan: null};
-    this.gelang = {L: {naik: 0, maju: 0}, R: {naik: 0, maju: 0}}; // gelang bahu: ikut terangkat dan maju saat lengan diangkat atau menjangkau
+    this.gelang = {L: {naik: 0, maju: 0, atas: 0}, R: {naik: 0, maju: 0, atas: 0}}; // gelang bahu: ikut terangkat dan maju saat lengan diangkat atau menjangkau
   }
 
   // jari: kejar bentuk tujuan pelan-pelan, lalu putar tiap ruas mengelilingi sumbu tekuknya
@@ -322,9 +322,14 @@ export class Gerak {
   // gelang bahu: tulang selangka ikut terangkat dan maju mengikuti lengan atas (dari frame lalu), supaya bahu tidak tertinggal saat lengan diangkat
   bahu(s, dt) {
     const S = this.sisi[s], R = this.R, g = this.gelang[s], o = this.sudut[s], k = dt > 0 ? ease(dt, 12) : 0;
-    if (o.uy !== undefined) { g.naik += (clamp(.32 * (o.uy + .4), 0, .3) - g.naik) * k; g.maju += (clamp(.3 * (o.uf - .25), -.06, .2) - g.maju) * k; }
+    // Lengan di atas bahu: gelang bahu ikut memutar (ritme skapulohumeral, kira-kira sepertiga dari angkatan lengan). Selangka naik dulu,
+    // lalu ruas bahu (shoulder01) menyusul di atas horizontal, jadi tekukan tersebar di dua sendi dan bahu tetap membulat, tidak menekuk di ketiak.
+    if (o.uy !== undefined) {
+      g.naik += (clamp(.32 * (o.uy + .4), 0, .38) - g.naik) * k; g.maju += (clamp(.3 * (o.uf - .25), -.06, .2) - g.maju) * k;
+      g.atas += (clamp(.8 * o.uy, 0, .7) - g.atas) * k;
+    }
     _q.copy(this.Qt.dada).multiply(_r.setFromAxisAngle(AZ, S.sg * g.naik)).multiply(_t.setFromAxisAngle(AY, -S.sg * g.maju));
-    R.set(S.b.kl, _q); R.set(S.b.bh, _q);
+    R.set(S.b.kl, _q); R.set(S.b.bh, _q.multiply(_r.setFromAxisAngle(AZ, S.sg * g.atas)));
   }
 
   // Satu frame. I: {s: +1 sisi h / -1 sisi g, hs: +1 kanan / -1 kidal, pusat: pusat bilah, bn: arah muka forehand bilah, jarak: pusat bilah -> genggaman,
@@ -424,6 +429,7 @@ export class Gerak {
     // tangan lurus dengan lengan bawah (pergelangan netral); putaran lengan bawah diukur dari engsel siku, jadi selalu dalam batas sendinya:
     // jempol di atas-dalam, telapak sedikit ke bawah
     L.u.subVectors(P.el, shf).normalize(); L.f.subVectors(P.en, P.el).normalize();
+    { const o = this.sudut[fn]; o.uy = L.u.dot(_a.set(0, 1, 0).applyQuaternion(Qd)); o.uf = L.u.dot(_a.set(0, 0, 1).applyQuaternion(Qd)); } // untuk gelang bahu frame berikut
     L.m.crossVectors(L.u, L.f).normalize().multiplyScalar(Sf.sg); L.p.crossVectors(L.f, L.m).multiplyScalar(Sf.sg);
     let pr = .55 - .35 * st.pump;
     if (E.pr !== null && E.wB > 0) pr += (E.pr - pr) * E.wB;
