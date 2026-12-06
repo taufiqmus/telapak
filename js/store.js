@@ -1,4 +1,4 @@
-// Kemajuan pemain di laptop ini (localStorage): statistik, pencapaian, karier, tutorial, catatan near-miss.
+// Kemajuan pemain di perangkat ini (localStorage): statistik, pencapaian, karier (kj, lihat karier.js), tutorial, catatan near-miss.
 const KEY = 'telapak-v1', LOGKEY = 'telapak-log';
 
 export const ACH = [
@@ -12,13 +12,16 @@ export const ACH = [
   {id: 'menang1', nama: 'Kemenangan pertama', ket: 'Menangi satu pertandingan', ok: (s) => s.menang >= 1},
   {id: 'bersih', nama: 'Tanpa ampun', ket: 'Menang tanpa kehilangan poin', ok: (s) => s.bersih >= 1},
   {id: 'latihan100', nama: 'Rajin latihan', ket: '100 bola masuk di mode latihan', ok: (s) => s.latihan >= 100},
-  {id: 'karier', nama: 'Juara kampung', ket: 'Kalahkan semua lawan karier', ok: (s) => s.juara},
+  {id: 'karier', nama: 'Juara kampung', ket: 'Menangi Piala Kampung', ok: (s) => s.juara},
+  {id: 'kota', nama: 'Juara kota', ket: 'Menangi Kejuaraan Kota', ok: (s) => s.juaraKota},
+  {id: 'nasional', nama: 'Juara nasional', ket: 'Menangi Kejuaraan Nasional', ok: (s) => s.juaraNas},
+  {id: 'piala5', nama: 'Lemari piala', ket: 'Kumpulkan 5 piala', ok: (s) => s.piala >= 5},
   {id: 'duel', nama: 'Lintas laptop', ket: 'Selesaikan duel dua laptop', ok: (s) => s.duel >= 1},
   {id: 'berdua', nama: 'Satu kamera', ket: 'Selesaikan duel berdua di satu kamera', ok: (s) => s.berdua >= 1}
 ];
 
 const fresh = () => ({
-  stats: {main: 0, menang: 0, pukulan: 0, smash: 0, topspin: 0, reli: 0, detik: 0, latihan: 0, bersih: 0, duel: 0, berdua: 0, tutorial: false, juara: false},
+  stats: {main: 0, menang: 0, pukulan: 0, smash: 0, topspin: 0, reli: 0, detik: 0, latihan: 0, bersih: 0, duel: 0, berdua: 0, tutorial: false, juara: false, juaraKota: false, juaraNas: false, piala: 0},
   ach: {}, karier: 0
 });
 

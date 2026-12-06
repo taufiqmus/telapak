@@ -93,6 +93,65 @@ function saringKulit(pos, idx, kain) {
   return new THREE.BufferAttribute(new Uint16Array(out), 1);
 }
 
+// ---------- lengan orang pertama ----------
+// Mesh lengan dipotong di pangkal lengan atas. Dua hal supaya potongannya tidak pernah terlihat:
+// 1. bobot kulit ke tulang selain lengan (tulang punggung, selangka) dibuang: badan tidak digambar, jadi bobot itu hanya merobek tepi potongan;
+// 2. cincin potongan diteruskan sebagai tabung ke cincin kedua yang ikut tulang selangka. Gerak.poseLengan menaruh tulang itu di bahu badan
+//    (di bawah-samping kamera, di luar layar), jadi lengan selalu tersambung ke luar layar walau bat diangkat tinggi atau dijulurkan jauh.
+const TULANG_LENGAN = /^(shoulder01|upperarm|lowerarm|wrist|finger)/;
+function bobotLengan(A, tp) {
+  if (tp.lengan) return tp.lengan;
+  const ok = A.tulang.map(n => TULANG_LENGAN.test(n)), si = tp.si.array, sw = new Uint8Array(tp.sw.array);
+  for (let v = 0; v < sw.length; v += 4) {
+    let sum = 0; for (let k = 0; k < 4; k++) { if (!ok[si[v + k]]) sw[v + k] = 0; sum += sw[v + k]; }
+    if (!sum) continue; // bukan titik lengan
+    let sisa = 255, besar = v; for (let k = 0; k < 4; k++) { sw[v + k] = Math.floor(sw[v + k] * 255 / sum); sisa -= sw[v + k]; if (sw[v + k] > sw[besar]) besar = v + k; }
+    sw[besar] += sisa;
+  }
+  return tp.lengan = new THREE.BufferAttribute(sw, 4, true);
+}
+// cincin tepi potongan (titik berurutan) dari segitiga grup lengan: sisi yang hanya dipakai satu segitiga
+function cincinPotong(idx, las) {
+  const sisi = new Map();
+  for (let i = 0; i < idx.length; i += 3) for (let e = 0; e < 3; e++) {
+    const a = idx[i + e], b = idx[i + (e + 1) % 3], la = las[a], lb = las[b], k = la < lb ? la + '_' + lb : lb + '_' + la, v = sisi.get(k);
+    if (v) v[2]++; else sisi.set(k, [a, b, 1]);
+  }
+  const lanjut = new Map(); for (const [a, b, n] of sisi.values()) if (n === 1) lanjut.set(las[a], [a, b]);
+  let best = [];
+  const lihat = new Set();
+  for (const [a] of lanjut.values()) {
+    const L = []; let c = a;
+    while (!lihat.has(las[c])) { lihat.add(las[c]); L.push(c); const e = lanjut.get(las[c]); if (!e) break; c = e[1]; }
+    if (L.length > best.length) best = L;
+  }
+  return best;
+}
+// tabung sambungan: cincin A = tepi potongan (bobot lengan), cincin B = salinannya (sedikit lebih lebar) yang seluruhnya ikut tulang selangka
+function sambungan(A, tp, geo, sd, bahan, rangka) {
+  const ring = cincinPotong(geo.index.array, tp.las), N = ring.length; if (N < 3) return null;
+  const P = geo.attributes.position, uv = geo.attributes.uv, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, kl = A.idx['clavicle.' + sd];
+  const c = new THREE.Vector3(), v = new THREE.Vector3(), pos = new Float32Array(N * 6), nor = new Float32Array(N * 6), uvs = new Float32Array(N * 4), ji = new Uint8Array(N * 8), jw = new Uint8Array(N * 8), idx = [];
+  for (const r of ring) c.add(v.fromBufferAttribute(P, r)); c.divideScalar(N);
+  const sumbu = new THREE.Vector3().subVectors(rangka.kepala[A.idx['upperarm01.' + sd]], rangka.kepala[A.idx['lowerarm01.' + sd]]).normalize(); // dari siku ke bahu: arah tabung menjauhi lengan
+  ring.forEach((r, i) => {
+    v.fromBufferAttribute(P, r); v.toArray(pos, i * 3); c.clone().addScaledVector(v.clone().sub(c), 1.15).toArray(pos, (N + i) * 3);
+    v.sub(c).addScaledVector(sumbu, -v.dot(sumbu)).normalize(); v.toArray(nor, i * 3); v.toArray(nor, (N + i) * 3);
+    for (const o of [i, N + i]) { uvs[o * 2] = uv.getX(r); uvs[o * 2 + 1] = uv.getY(r); }
+    for (let k = 0; k < 4; k++) { ji[i * 4 + k] = si.array[r * 4 + k]; jw[i * 4 + k] = sw.array[r * 4 + k]; }
+    ji[(N + i) * 4] = kl; jw[(N + i) * 4] = 255;
+  });
+  // arah lilitan: muka segitiga menghadap ke luar tabung
+  const a0 = new THREE.Vector3().fromArray(pos, 0), a1 = new THREE.Vector3().fromArray(pos, 3), luar = new THREE.Vector3().fromArray(nor, 0);
+  const balik = new THREE.Vector3().crossVectors(sumbu, a1.sub(a0)).dot(luar) < 0;
+  for (let i = 0; i < N; i++) { const a = i, a2 = (i + 1) % N, b = N + i, b2 = N + a2; if (balik) idx.push(a, a2, b, a2, b2, b); else idx.push(a, b, a2, a2, b, b2); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(ji, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(jw, 4, true)); g.setIndex(idx);
+  const m = new THREE.SkinnedMesh(g, bahan); m.bind(rangka.skeleton, new THREE.Matrix4()); m.frustumCulled = false; m.receiveShadow = true; m.name = 'sambung.' + sd;
+  return {m, pusat: c};
+}
+
 // ---------- seragam: warna kaus digambar ke kanvas, bayangan lipatan dari peta AO pakaian ----------
 const hex = c => '#' + new THREE.Color(c).getHexString();
 function kanvasSeragam(ao, warna) {
@@ -160,7 +219,7 @@ export async function muatTokoh(id, o = {}) {
     bulumata: new S({map: bulu, color: 0x111111, roughness: .9, ...potong, alphaTest: .2}),
     rambut: new S({map: rambut, color: o.rambut ?? 0xffffff, roughness: .72, ...potong})
   };
-  const lo = T.lo, hi = T.hi, meshes = {};
+  const lo = T.lo, hi = T.hi, meshes = {}, ujung = {}, tambahan = [];
   const daftar = []; // [bagian, grup indeks, nama mesh]
   for (const b of T.bagian) {
     if (!o.lengan) daftar.push([b, b.grup, b.bahan]);
@@ -183,12 +242,17 @@ export async function muatTokoh(id, o = {}) {
     const m = new THREE.SkinnedMesh(geo, bahan[b.bahan]);
     m.bind(rangka.skeleton, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.name = nama;
     g.add(m); meshes[nama] = m;
+    if (o.lengan) { // lengan orang pertama: bobot badan dibuang, potongan disambung ke luar layar
+      const sd = nama.slice(-1); geo.setAttribute('skinWeight', bobotLengan(A, tp));
+      const sm = sambungan(A, tp, geo, sd, bahan[b.bahan], rangka);
+      if (sm) { m.add(sm.m); ujung[sd] = sm.pusat; tambahan.push(sm.m.geometry); }
+    }
   }
   if (!o.lengan) { // tokoh utuh: buang kulit yang tertutup kaus dan celana
     const kain = daftarGeo.filter(([b]) => b.bahan === 'kaus' || b.bahan === 'celana').map(([, geo, tp]) => ({pos: geo.attributes.position.array, idx: geo.index.array, las: tp.las}));
     for (const [b, geo] of daftarGeo) if (b.bahan === 'kulit' && kain.length) geo.setIndex(saringKulit(geo.attributes.position.array, geo.index.array, kain));
   }
-  return {id, g, rangka, bahan, meshes, jk: T.jk, tinggi: T.tinggi,
-    buang() { g.removeFromParent(); for (const m of Object.values(meshes)) { m.geometry.dispose(); } for (const k of ['kaus', 'celana']) bahan[k].map.dispose(); for (const m of Object.values(bahan)) m.dispose(); rangka.skeleton.dispose(); }};
+  return {id, g, rangka, bahan, meshes, ujung, jk: T.jk, tinggi: T.tinggi, // ujung: pusat cincin potongan lengan (pose diam), per sisi
+    buang() { g.removeFromParent(); for (const m of Object.values(meshes)) { m.geometry.dispose(); } for (const t of tambahan) t.dispose(); for (const k of ['kaus', 'celana']) bahan[k].map.dispose(); for (const m of Object.values(bahan)) m.dispose(); rangka.skeleton.dispose(); }};
 }
 export const pramuat = id => muatAset().then(A => Promise.all([fetch(DIR + id + '.bin'), ...Object.values(A.tokoh[id].tekstur).map(gambar)])).catch(() => {});

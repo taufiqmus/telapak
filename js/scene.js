@@ -2,11 +2,12 @@
 // Tidak tahu apa-apa soal aturan permainan: hanya menggambar keadaan yang diberikan main.js lewat draw(F).
 // Tingkat grafis bisa diganti saat main (setQuality): yang berubah resolusi, bayangan, kabut cahaya, dan pasca-proses.
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
-import {TL, TW, TY, BR, BIG, EYE_Y, EYE_Z, LOOK_Y, LOOK_Z, FOV, clamp, backhand} from './physics.js';
+import {TL, TW, TY, BR, BIG, G, EYE_Y, EYE_Z, LOOK_Y, LOOK_Z, FOV, clamp, backhand} from './physics.js';
 import {buatMeja, buatBola, buatBat, jarakBat, canvasTex} from './alat.js';
 import {buatArena} from './arena.js';
 import {muatTokoh} from './tokoh.js';
 import {Gerak} from './gerak.js';
+import {EMOSI, saluran, nilaiEmosi, pilihEmosi, pilihIseng} from './emosi.js';
 
 export const COLOR = {h: 0x2f7de1, g: 0xdc2626};
 
@@ -70,12 +71,14 @@ export function createScene(cv) {
   // ---------- tokoh ----------
   // Tiap sisi: tokoh utuh (dilihat lawan dan kamera TV) + sepasang lengan untuk sudut pandang orang pertama. Dimuat asinkron; sebelum siap, sisi itu kosong.
   const tokoh = {h: null, g: null}, lookId = {};
-  async function setLook(k, id) {
-    if (!SERAGAM[id]) id = k === 'h' ? 'pemain' : 'tamu';
+  async function setLook(k, id, rupa) { // rupa (opsional): {tokoh: badan yang dipakai, seragam: {kaus, celana, kulit, rambut}} untuk lawan yang berbagi badan
+    let dasar = rupa && rupa.tokoh || id;
+    if (!SERAGAM[dasar]) dasar = id = k === 'h' ? 'pemain' : 'tamu';
     if (lookId[k] === id) return;
     lookId[k] = id;
+    const srg = {...SERAGAM[dasar], ...(rupa && rupa.seragam)};
     try {
-      const [t, a] = await Promise.all([muatTokoh(id, SERAGAM[id]), muatTokoh(id, {...SERAGAM[id], lengan: 'LR'})]);
+      const [t, a] = await Promise.all([muatTokoh(dasar, srg), muatTokoh(dasar, {...srg, lengan: 'LR'})]);
       if (lookId[k] !== id) { t.buang(); a.buang(); return; } // sudah diganti lagi selagi memuat
       if (tokoh[k]) { tokoh[k].t.buang(); tokoh[k].a.buang(); }
       for (const o of [t, a]) { redam(o.g); o.g.visible = false; scene.add(o.g); }
@@ -114,7 +117,8 @@ export function createScene(cv) {
   }
 
   // ---------- keadaan tampilan ----------
-  let shake = 0, cheer = 0, waktu = 0, hitsLalu = -1, vyLalu = 0, iPantul = 0;
+  let shake = 0, cheer = 0, waktu = 0, hitsLalu = -1, vyLalu = 0, iPantul = 0, tServis = 0;
+  const lepas = {h: {t: 9, pos: V3()}, g: {t: 9, pos: V3()}}; // tangan bebas orang pertama setelah melempar bola servis: waktu sejak lepas dan tempat melepasnya
   const bh = {h: false, g: false}, balik = {h: 0, g: 0}; // forehand/backhand per sisi (disimpan di sini supaya tayangan ulang juga benar) dan putaran bat yang dihaluskan
   const ayun = {h: {u: 9, daya: 0, top: 0}, g: {u: 9, daya: 0, top: 0}}; // ayunan lawan komputer: waktu sejak pukulan terakhir
   const P = {gp: V3(), bu: V3(), bn: V3(), kam: V3(), look: V3(), sh: V3(), sh2: V3(), bola: V3(), a: V3(), b: V3(), c: V3(), tgt: V3()}, Qb = new THREE.Quaternion(), camPos = V3();
@@ -147,13 +151,23 @@ export function createScene(cv) {
   const bawahLayar = s => { const dy = LOOK_Y - EYE_Y, dz = s * (LOOK_Z - EYE_Z), n = Math.hypot(dy, dz), h = FOV * Math.PI / 360; return new THREE.Vector3(0, -dz * s / n * Math.cos(h) + dy / n * Math.sin(h), s * dy / n * Math.cos(h) + dz / n * Math.sin(h)); };
   const BAWAH = {h: bawahLayar(1), g: bawahLayar(-1)}; // bingkai kamera (bidik di physics.js) tidak pernah memindahkan tepi bawah ini
   const KAM0 = {tv: Math.tan(FOV * Math.PI / 360), cy: 0}; // bingkai kamera pemain bila pemanggil tidak memberi
+  // ekspresi tiap sisi (lihat emosi.js): jenis yang sedang dimainkan, waktunya, bobot (dipudarkan saat harus berhenti), saluran geraknya, tempat badan saat mulai,
+  // lonjakan kecil saat lawan memukul (split step), jeda sampai gerak iseng berikutnya, dan poin beruntun (+ menang, - kalah)
+  const emoBaru = () => ({jenis: '', t: 0, w: 0, o: saluran(), jx: 0, jz: 0, hop: 9, iseng: 2 + Math.random() * 4, runtun: 0, jeda: 0});
+  const emo = {h: emoBaru(), g: emoBaru()};
+  let faseLalu = '', tepiLalu = 0, tTepi = 9;
+  const mulaiEmo = (k, jenis) => { const M = emo[k], T = tokoh[k]; M.jenis = jenis; M.t = 0; M.w = 1; if (T && T.G.st) { M.jx = T.G.st.x; M.jz = T.G.st.z; } };
   const gaya = [0, 0, 0, 0, 0]; let tKontak = 9; // detik dari/ke kontak, diisi faseAyun
   function faseAyun(k, D, b) {
     const s = k === 'h' ? 1 : -1, A = ayun[k];
-    if (D.ph === 'play' && D.last && D.last !== k && D.vz * s > .5) { // bola datang: waktu ke kontak
-      const tau = (b.z - D.bz) / D.vz;
-      if (tau > 0 && tau < .55) { tKontak = tau; return tau > .17 ? -halus((.55 - tau) / .38) : -((tau / .17) ** 1.4); }
+    let tau = -1;
+    if (D.ph === 'play' && D.last && D.last !== k && D.vz * s > .5) tau = (b.z - D.bz) / D.vz; // bola datang: waktu ke kontak
+    else if (D.ph === 'serve' && D.srv === k && D.toss) { // servis: waktu sampai bola lemparan turun ke tinggi bat (bat menunggu sedikit di bawah tinggi kontak)
+      const h = D.by - b.y - .05, q = D.vy * D.vy + 2 * G * h;
+      tau = q > 0 ? (D.vy + Math.sqrt(q)) / G * (D.ts || 1) : 0;
+      if (tau >= .55) { tKontak = tau; return -.25; } // bola masih naik: bat sudah sedikit ditarik
     }
+    if (tau > 0 && tau < .55) { tKontak = tau; return tau > .17 ? -halus((.55 - tau) / .38) : -((tau / .17) ** 1.4); }
     const u = tKontak = A.u;
     return u < .14 ? 1 - (1 - u / .14) ** 2 : u < .3 ? 1 : u < .62 ? 1 - halus((u - .3) / .32) : 0;
   }
@@ -174,6 +188,7 @@ export function createScene(cv) {
     },
     kick(a) { shake = Math.max(shake, a); },
     cheer(a) { cheer = Math.max(cheer, a); },
+    emosi(k, jenis) { mulaiEmo(k, jenis); }, emo, // paksa satu ekspresi (uji otomatis)
     clearTrail() { hist.length = 0; },
     // F: {D: bola dan fase, bats: {h, g}, views: [{side: 'h'|'g'|'tv', x, y, w, h}], hands: {h, g}, eyes: {h, g}: geseran kepala {x, y} m,
     //     inGame, dt, reduced, anim: {h, g}: true = bat sisi itu digerakkan komputer (diberi animasi ayunan)}
@@ -188,7 +203,9 @@ export function createScene(cv) {
       arena.skor(D);
 
       // ---------- bola ----------
-      const by = D.by + BR * (BIG - 1); // bola tergambar lebih besar tetap duduk di meja
+      // awal servis: bola (dan tangan bebas yang memegangnya) naik dari bawah ke tempat servis, tidak muncul tiba-tiba
+      tServis = live && D.ph === 'serve' && !D.toss ? tServis + dt : 0;
+      const by = D.by + BR * (BIG - 1) - (tServis > 0 && !D.hold ? .34 * (1 - halus(clamp(tServis / .34))) : 0); // bola tergambar lebih besar tetap duduk di meja
       ball.visible = live; ball.position.set(D.bx, by, D.bz);
       if (D.ph === 'play') { // putaran terlihat: topspin/backspin mengelilingi sumbu mendatar tegak lurus arah terbang, sidespin mengelilingi sumbu tegak
         const vh = Math.hypot(D.vx, D.vz);
@@ -221,8 +238,41 @@ export function createScene(cv) {
 
       const K = F.kam || KAM0; // bingkai kamera pemain (lihat bidik di physics.js)
       // ---------- bat dan tokoh ----------
-      if (D.hits !== undefined && D.hits !== hitsLalu) { if (D.hits > hitsLalu && D.last && hitsLalu >= 0) { const A = ayun[D.last]; A.u = 0; A.daya = clamp(Math.hypot(D.vx, D.vz) / 7, .35, 1); A.top = D.wl || 0; } hitsLalu = D.hits; }
-      const menang = k => D.mode === 'latihan' || !F.inGame ? 0 : D.ph === 'point' && D.why !== 'let' ? (D.pw === k ? 1 : -1) : D.ph === 'over' ? ((D.sl > D.sr) === (k === 'h') ? 1 : -1) : 0;
+      if (D.hits !== undefined && D.hits !== hitsLalu) {
+        if (D.hits > hitsLalu && D.last && hitsLalu >= 0) {
+          const A = ayun[D.last]; A.u = 0; A.daya = clamp(Math.hypot(D.vx, D.vz) / 7, .35, 1); A.top = D.wl || 0;
+          emo[D.last === 'h' ? 'g' : 'h'].hop = 0; // lawannya melonjak kecil lalu mendarat siap bergerak (split step)
+        }
+        hitsLalu = D.hits;
+      }
+      // ---------- ekspresi ----------
+      if (D.edges !== undefined && D.edges !== tepiLalu) { tepiLalu = D.edges; tTepi = 0; } tTepi += dt;
+      const fase = F.inGame ? D.ph : 'menu';
+      if (fase !== faseLalu) {
+        if ((fase === 'point' && D.why !== 'let' || fase === 'over') && D.mode !== 'latihan') for (const k of ['h', 'g']) {
+          const M = emo[k], mng = fase === 'over' ? (D.sl > D.sr) === (k === 'h') : D.pw === k;
+          if (fase === 'point') M.runtun = mng ? Math.max(1, M.runtun + 1) : Math.min(-1, M.runtun - 1);
+          mulaiEmo(k, pilihEmosi({menang: mng, why: D.why, rally: D.rally || 0, smash: D.shot === 'smash', untung: !!D.cord || tTepi < 1.2, penentu: Math.max(D.sl, D.sr) >= D.win - 1,
+            runtun: Math.abs(M.runtun), akhir: fase === 'over', sifat: F.sifat && F.sifat[k]}));
+        }
+        if (fase === 'serve' && faseLalu !== 'point') emo.h.runtun = emo.g.runtun = 0; // pertandingan baru
+        faseLalu = fase;
+      }
+      for (const k of ['h', 'g']) {
+        const M = emo[k], o = M.o, servis = fase === 'serve' && D.srv === k, s = k === 'h' ? 1 : -1;
+        const henti = fase === 'play' || servis; // reli mulai, atau harus memegang bola servis: ekspresi dipudarkan
+        M.w += ((henti ? 0 : 1) - M.w) * ease(dt, 14); M.t += dt;
+        if (M.jenis && (!nilaiEmosi(M.jenis, M.t, o, M.w) || henti && M.w < .02)) { M.jenis = ''; M.jeda = .5 + Math.random(); }
+        if (!M.jenis) {
+          nilaiEmosi('', 0, o);
+          M.jeda -= dt; M.iseng -= dt;
+          if (fase === 'over' && M.jeda < 0) mulaiEmo(k, pilihEmosi({menang: (D.sl > D.sr) === (k === 'h'), akhir: true, sifat: F.sifat && F.sifat[k]})); // usai: selebrasi atau kecewa berulang
+          else if (M.iseng < 0 && !henti && fase !== 'over' && !F.reduced) { mulaiEmo(k, pilihIseng()); M.iseng = 2.5 + Math.random() * 5; } // gerak iseng di antara poin dan di menu
+        }
+        // gerak kaki saat reli: lonjakan kecil ketika lawan memukul; bola tinggi = berjinjit sampai melompat selagi ancang-ancang
+        M.hop += dt;
+        if (M.hop < .3 && fase === 'play') { const u = M.hop / .3; o.lompat += .03 * Math.sin(Math.PI * u); o.hip -= .018 * Math.sin(Math.PI * u) ** 2; }
+      }
       for (const k of ['h', 'g']) {
         const s = k === 'h' ? 1 : -1, b = F.bats[k], m = bats[k], e = F.eyes[k], hs = F.hands[k] === 'L' ? -1 : 1, T = tokoh[k], A = ayun[k];
         A.u += dt;
@@ -241,6 +291,9 @@ export function createScene(cv) {
           fs *= fs < 0 ? .85 : .55 + .5 * A.daya;
         }
         m.position.set(b.x + s * hs * gaya[0], b.y + gaya[1], b.z - s * gaya[2]);
+        const M = emo[k], eo = M.o;
+        if (fs < 0 && D.ph === 'play') eo.lompat += -fs * .1 * clamp((b.y - 1.14) / .22); // bola tinggi: melompat menyambutnya
+        if (eo.wBat > 0 && F.anim && F.anim[k]) m.position.lerp(P.a.set(M.jx + s * hs * eo.Bat[0], eo.Bat[1], M.jz - s * eo.Bat[2]), eo.wBat); // ekspresi dengan bat (hanya tokoh komputer)
         const tb = halus(balik[k]), hn = hs === 1 ? 'R' : 'L';
         m.visible = F.inGame || !!T;
         const servis = live && D.ph === 'serve' && D.srv === k, pegang = servis && !D.toss;
@@ -251,17 +304,31 @@ export function createScene(cv) {
         muka(s, hs, tbT, clamp(lerp(.2, .12, tbT) + tutup + gaya[3], -1.1, 1.1), lerp(.55, -.35, tbT) + gaya[4], P.bn);
         if (T) {
           T.G.pose({s, hs, pusat: m.position, bn: P.bn, jarak: GENGGAM - .072 + .072 * SKALA_TP, geser: .4 * roll * s * hs * P.bn.z, bh: bh[k], balik: tbT, ayun: fs, e, look: P.look,
-            play: D.ph === 'play', dt: pdt, bola: servis ? {pos: P.bola.set(D.bx, by, D.bz), r: BR * BIG, pegang, lempar: !pegang} : null, menang: menang(k)});
+            play: D.ph === 'play', dt: pdt, bola: servis ? {pos: P.bola.set(D.bx, by, D.bz), r: BR * BIG, pegang, lempar: !pegang} : null, emo: eo});
           bayangKaki[k].position.set(T.G.st.x, .012, T.G.st.z);
         }
         arahBat(T && T.G.bu[hn], P.bn, QB[k].tp);
         // orang pertama: lengan digambar BIG kali (sama dengan bat dan bola), jadi semua titik dibagi BIG sebelum dipose. Bahu ada di bawah kamera
         muka(s, hs, tb, clamp(tutup, -1.1, 1.1), lerp(.15, -.1, tb), P.bn);
+        // tangan bebas orang pertama: memegang bola, lalu setelah melempar ikut naik sebentar dan turun keluar layar (tidak hilang seketika)
+        const lp = lepas[k]; let bebas = pegang, kepal = false;
+        if (pegang) { lp.t = 0; lp.pos.set(D.bx, by, D.bz); P.b.copy(lp.pos); }
+        else if (!live) lp.t = 9;
+        else if (lp.t < .6) {
+          lp.t += pdt; bebas = lp.t < .6;
+          const turun = halus(clamp((lp.t - .14) / .44));
+          P.b.copy(lp.pos); P.b.y += .12 * halus(clamp(lp.t / .12)) - .6 * turun; P.b.x -= s * hs * .14 * turun;
+        }
+        const EM = EMOSI[M.jenis];
+        if (!bebas && EM && EM.fp && M.w > .5) { // selebrasi sendiri: kepalan tangan bebas naik ke sudut bawah layar, lalu turun lagi
+          const a = halus(clamp(M.t / .2)) * (1 - halus(clamp((M.t - (EM.d - .3)) / .3)));
+          bebas = kepal = a > .02; P.b.set(-s * hs * .42, .62 + .36 * a + .03 * Math.sin(M.t * 14) * clamp(1.4 - M.t), s * 1.75);
+        }
         if (T) T.GA.poseLengan({s, hs, pusat: P.gp.copy(m.position).divideScalar(BIG), bn: P.bn, jarak: GENGGAM, geser: .7 * roll * s * hs * P.bn.z, balik: tb,
-          kam: P.kam.set(s * e.x, EYE_Y + e.y, s * EYE_Z).divideScalar(BIG), bawah: BAWAH[k], dt: pdt, bebas: pegang ? {pos: P.b.copy(P.bola.set(D.bx, by, D.bz)).divideScalar(BIG), r: BR} : null});
+          kam: P.kam.set(s * e.x, EYE_Y + e.y, s * EYE_Z).divideScalar(BIG), bawah: BAWAH[k], dt: pdt, bebas: bebas ? {pos: P.b.divideScalar(BIG), r: BR, kepal} : null});
         arahBat(T && T.GA.bu[hn], P.bn, QB[k].fp);
         if (!T) continue;
-        T.a.meshes['kulit.' + (hs === 1 ? 'L' : 'R')].visible = pegang;
+        T.a.meshes['kulit.' + (hs === 1 ? 'L' : 'R')].visible = bebas;
       }
 
       // ---------- kamera dan gambar ----------

@@ -1,7 +1,8 @@
 // Perekat: layar menu, mode permainan, input, loop utama, duel jaringan.
-import {newState, startRound, step, tryHit, applyHit, canHit, batOf, fly, handToBat, ndcToHand, bidik, clamp, backhand, calRange, toss, tossDetect, NET_TOP, TY, G, PROTO} from './physics.js';
+import {newState, startRound, step, tryHit, applyHit, canHit, batOf, fly, handToBat, ndcToHand, bidik, clamp, backhand, calRange, toss, tossDetect, NET_TOP, TY, G, PROTO, TOSS_V, TOSS_ANC} from './physics.js';
 import {Tracker, loadPose, readPose, setPeople, poseStat} from './pose.js';
-import {Cpu, LAWAN, quick, MESIN} from './cpu.js';
+import {Cpu, LAWAN, lawan, quick, MESIN} from './cpu.js';
+import {KEJUARAAN, BABAK, BABAK_PENDEK, KAMU, muatKarier, undi, babakKini, lawanKini, catat, namaPeserta} from './karier.js';
 import {createScene, COLOR} from './scene.js';
 import {openRoom, joinRoom, closePeer} from './net.js';
 import * as snd from './audio.js';
@@ -18,7 +19,7 @@ const prog = store.load();
 let S = newState();
 let role = null; // null | 'cpu' | 'host' | 'guest' | 'duo'
 let conn = null, screenNow = 'menu', myReady = false, oppReady = false, rxT = 0, rxN = 0, txN = 0, rtt = 80;
-let cpu = null, karierIdx = null, calMsg = '', hitstop = 0, frozenFor = 0;
+let cpu = null, kar = null, calMsg = '', hitstop = 0, frozenFor = 0;
 let trackers = [new Tracker()];
 const mouse = {x: 0, y: .5, z: .5, r: 0, p: 0};
 const mine = {h: {x: 0, y: .5, z: .5, r: 0, p: 0}, g: {x: 0, y: .5, z: .5, r: 0, p: 0}}; // nilai tangan yang dihaluskan per sisi
@@ -50,10 +51,25 @@ function go(to) {
   screenNow = to; document.body.dataset.screen = to;
   for (const id of PANELS) $(id).hidden = id !== to;
   $('hud').hidden = !['main', 'pause', 'result'].includes(to) && !(to === 'settings' && setFrom === 'pause');
-  if (to === 'menu') { menuHighlight(); ringkas(); }
+  if (to === 'menu') { menuHighlight(); ringkas(); ringkasKarier(); }
   if (to === 'settings') document.querySelectorAll('select.seg').forEach(s => s._draw());
   if (document.activeElement) document.activeElement.blur(); // supaya Spasi tidak menekan tombol yang sudah hilang
+  jagaLayar();
 }
+// Selagi main, layar tidak boleh meredup atau terkunci: dengan kontrol kamera tangan pemain tidak menyentuh perangkat sama sekali.
+let kunciLayar = null;
+async function jagaLayar() {
+  const perlu = ['main', 'pause', 'result', 'wait'].includes(screenNow) && document.visibilityState === 'visible';
+  try {
+    if (perlu && !kunciLayar && navigator.wakeLock) { const k = kunciLayar = await navigator.wakeLock.request('screen'); k.addEventListener('release', () => { if (kunciLayar === k) kunciLayar = null; }); }
+    else if (!perlu && kunciLayar) { const k = kunciLayar; kunciLayar = null; await k.release(); }
+  } catch { kunciLayar = null; /* tidak didukung atau ditolak (mis. baterai lemah): tetap bisa main */ }
+}
+// Pindah tab atau layar mati di tengah pertandingan lokal: jeda otomatis, supaya saat kembali bola tidak sudah lewat. Kunci layar diminta lagi saat kembali.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && (role === 'cpu' || role === 'duo') && S.ph !== 'over') openPause();
+  jagaLayar();
+});
 function menuHighlight() { // pemain baru diarahkan ke tutorial
   const baru = !prog.stats.tutorial;
   $('tut').classList.toggle('utama', baru); $('cpu').classList.toggle('utama', !baru);
@@ -64,7 +80,7 @@ function fail(text) { // kembali ke menu dengan pesan; tombol bisa dipakai lagi
   setText('tip', '');
   if (conn) conn.close();
   closePeer();
-  conn = null; role = null; cpu = null; karierIdx = null; tut = null; replay = null; myReady = oppReady = false; pend = null; gToss = null; lastTossId = -1;
+  conn = null; role = null; cpu = null; kar = null; tut = null; replay = null; myReady = oppReady = false; pend = null; gToss = null; lastTossId = -1;
   S = newState(); trackers = [trackers[0]]; setPeople(1);
   lockButtons(false); go('menu'); status(text);
 }
@@ -88,7 +104,7 @@ async function begin() { lockButtons(true); snd.audioInit(); if (await loadCam()
 
 // ---------- mulai mode ----------
 function startLocal(mode, prof, opp) {
-  role = 'cpu'; cpu = new Cpu(prof); S = newState(); S.mode = mode; S.nh = myName('Kamu'); S.ng = opp; view.setLook('g', prof.id); // tiap lawan punya tokohnya sendiri
+  role = 'cpu'; cpu = new Cpu(prof); S = newState(); S.mode = mode; S.nh = myName('Kamu'); S.ng = opp; view.setLook('g', prof.id, prof); // tiap lawan punya tokohnya sendiri
 }
 async function playLocal() { go('main'); await calibrate(); if (role) startRound(S, +$('win').value, +$('spd').value); }
 
@@ -132,25 +148,83 @@ for (const id of ['lvl', 'win', 'assist']) $(id).addEventListener('change', ring
 $('karBack').onclick = $('statBack').onclick = () => go('menu');
 $('stat').onclick = () => { renderStats(); go('stats'); };
 
-async function startKarier(i) {
+// ---------- karier: kejuaraan sistem gugur ----------
+// kar = pertandingan karier yang sedang berjalan: {k: kejuaraan, id: lawan, babak, seri: [gim kamu, gim lawan], perlu: gim untuk menang} atau latih tanding {latih, id}
+const kj = prog.kj = muatKarier(prog);
+let kjPilih = 0; // kejuaraan yang bagannya sedang dibuka
+const el = (tag, cls, teks) => { const e = document.createElement(tag); if (cls) e.className = cls; if (teks !== undefined) e.textContent = teks; return e; };
+async function mulaiKarier(m) {
+  const o = lawan(m.id);
   go('menu'); if (!await begin()) return;
-  karierIdx = i; startLocal('match', LAWAN[i], LAWAN[i].nama); await playLocal();
+  kar = m; startLocal('match', o, o.nama); await playLocal();
+  if (role && kar === m) say(`${o.nama}. ${o.gaya}.`);
+}
+function ringkasKarier() { // tombol Karier di menu: kejuaraan dan babak yang menanti, atau jumlah piala
+  const k = kj.buka, t = kj.t[k], jalan = t && !t.gugur && !t.juara, piala = kj.piala.reduce((a, b) => a + b, 0);
+  setText('karK', jalan ? `${KEJUARAAN[k].pendek} · ${BABAK_PENDEK[babakKini(t)].toLowerCase()}` : piala ? `★ ${piala} · ${KEJUARAAN[k].nama}` : KEJUARAAN[k].nama);
 }
 function renderKarier() {
+  $('kDaftar').hidden = false; $('kBagan').hidden = true;
   const L = $('kList'); L.textContent = '';
-  LAWAN.forEach((o, i) => {
-    const b = document.createElement('button'), done = i < prog.karier, open = i <= prog.karier;
-    b.className = 'lawan' + (i === prog.karier ? ' utama' : ''); b.disabled = !open;
-    b.innerHTML = `<b></b><small></small><span class="tanda"></span>`;
-    b.children[0].textContent = o.nama;
-    b.children[1].textContent = open ? o.gaya : `Kalahkan ${LAWAN[i - 1].nama} dulu`;
-    b.children[2].textContent = done ? 'Menang ✓' : open ? 'Main' : 'Terkunci';
-    b.onclick = () => startKarier(i); L.append(b);
+  KEJUARAAN.forEach((K, k) => {
+    const open = k <= kj.buka, t = kj.t[k], jalan = t && !t.gugur && !t.juara;
+    const b = el('button', 'lawan' + (k === kj.buka ? ' utama' : '')); b.disabled = !open;
+    b.append(el('b', '', K.nama), el('small', '', !open ? `Juarai ${KEJUARAAN[k - 1].nama} dulu` : jalan ? `Sedang berjalan: ${BABAK[babakKini(t)].toLowerCase()} lawan ${lawanKini(t).nama}` : K.ket),
+      el('span', 'tanda', kj.piala[k] ? '★ Juara' + (kj.piala[k] > 1 ? ' ×' + kj.piala[k] : '') : !open ? 'Terkunci' : jalan ? 'Lanjut' : 'Ikut'));
+    b.onclick = () => bukaBagan(k); L.append(b);
   });
+  const kenal = LAWAN.filter(o => kj.kenal[o.id]), T = $('kLatih'); T.textContent = '';
+  $('kLatihW').hidden = !kenal.length;
+  for (const o of kenal) { const b = el('button', '', o.nama); b.title = o.gaya; b.onclick = () => mulaiKarier({latih: true, id: o.id}); T.append(b); }
+}
+function bukaBagan(k) {
+  kjPilih = k;
+  if (!kj.t[k]) { kj.t[k] = undi(k); store.save(prog); }
+  renderBagan();
+}
+function renderBagan() {
+  const k = kjPilih, K = KEJUARAAN[k], t = kj.t[k], r = babakKini(t), o = lawanKini(t), aku = myName('Kamu');
+  $('kDaftar').hidden = true; $('kBagan').hidden = false;
+  setText('kJ', K.nama);
+  const B = $('bagan'); B.textContent = '';
+  for (let i = 0; i < 3; i++) B.append(el('span', 'kpl', BABAK_PENDEK[i]));
+  for (let i = 0; i < 3; i++) {
+    const kol = el('div', 'kol'), p = t.babak[i], sk = t.skor[i];
+    for (let j = 0; j < 4 >> i; j++) {
+      const m = el('div', 'laga');
+      for (let q = 0; q < 2; q++) {
+        const id = p && p[2 * j + q], d = el('div', id === KAMU ? 'aku' : '');
+        if (sk) d.classList.add(sk[j][q] > sk[j][1 - q] ? 'mng' : 'klh');
+        d.append(el('span', '', id ? namaPeserta(id, aku) : '–'), el('b', '', sk ? sk[j][q] : '')); m.append(d);
+      }
+      if (p && !sk && (p[2 * j] === KAMU || p[2 * j + 1] === KAMU)) m.classList.add('kini');
+      kol.append(m);
+    }
+    B.append(kol);
+  }
+  const W = $('kLawan'); W.textContent = ''; W.hidden = !o;
+  let ket;
+  if (t.juara) ket = `Kamu juara ${K.nama}!` + (k + 1 < KEJUARAAN.length ? ` ${KEJUARAAN[k + 1].nama} sudah terbuka.` : ' Tidak ada lagi yang lebih tinggi dari ini.');
+  else if (t.gugur) { let g = 0; while (t.babak[g + 1].includes(KAMU)) g++; ket = `Kamu gugur di ${BABAK[g].toLowerCase()}. Juaranya ${namaPeserta(t.babak[3][0])}. Ikut lagi dengan undian baru.`; }
+  else {
+    ket = `${BABAK[r]}: kamu melawan ${o.nama}.` + (r === 2 && K.gim > 1 ? ` Final dimainkan sampai menang ${K.gim} gim.` : '');
+    W.append(el('b', '', o.nama), el('span', '', o.gaya + '.'), el('span', 'ket', kj.kenal[o.id] ? 'Kelemahan: ' + o.kelemahan.toLowerCase() + '.' : 'Kelemahannya baru kelihatan setelah kamu melawannya.'));
+    $('kMain').firstChild.textContent = 'Main ' + BABAK[r].toLowerCase(); setText('kMainK', `Lawan ${o.nama} · sampai ${$('win').value} poin`);
+  }
+  setText('kKet', ket);
+  $('kMain').hidden = !o; $('kUlang').hidden = !!o;
+  $('kUlang').className = o ? '' : 'utama';
+}
+$('kMain').onclick = () => { const t = kj.t[kjPilih], o = lawanKini(t); if (o) mulaiKarier({k: kjPilih, id: o.id, babak: babakKini(t), seri: [0, 0], perlu: babakKini(t) === 2 ? KEJUARAAN[kjPilih].gim : 1}); };
+$('kUlang').onclick = () => { kj.t[kjPilih] = undi(kjPilih); store.save(prog); renderBagan(); };
+$('kBalik').onclick = renderKarier;
+function keBagan() { // dari layar hasil: kembali ke bagan kejuaraan yang sedang diikuti
+  if (!kar || kar.latih) return;
+  const k = kar.k; fail(''); kjPilih = k; renderBagan(); go('karier');
 }
 function renderStats() {
   const s = prog.stats, D = $('stDl'); D.textContent = '';
-  for (const [k, v] of [['Pertandingan', s.main], ['Menang', s.menang], ['Pukulan kena', s.pukulan], ['Smash', s.smash], ['Topspin', s.topspin],
+  for (const [k, v] of [['Pertandingan', s.main], ['Menang', s.menang], ['Piala karier', s.piala], ['Pukulan kena', s.pukulan], ['Smash', s.smash], ['Topspin', s.topspin],
     ['Reli terpanjang', s.reli], ['Bola masuk (latihan)', s.latihan], ['Lama main', Math.round(s.detik / 60) + ' menit']]) {
     const w = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; w.append(dt, dd); D.append(w);
   }
@@ -336,18 +410,36 @@ function openPause() { if (screenNow === 'main' && S.ph !== 'wait' && !calMsg) {
 function resume() { if (screenNow === 'pause') { setPause(false); go('main'); } }
 function again() {
   if (S.ph !== 'over') return;
+  if (kar && kar.selesai) return keBagan();
   if (role === 'guest') send({t: 'again'}, 3); else { S.miss = null; startRound(S, +$('win').value, S.ts); go('main'); }
 }
-function nextKarier() { if (karierIdx === null || karierIdx + 1 >= LAWAN.length) return; const i = karierIdx + 1; fail(''); startKarier(i); }
-const fullscreen = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-$('pauseBtn').onclick = openPause; $('resume').onclick = resume; $('again').onclick = again; $('next').onclick = nextKarier;
+const fullscreen = () => { // iPhone tidak punya layar penuh untuk halaman web: tombolnya disembunyikan (lihat bawah), tombol F diam
+  const el = document.documentElement;
+  if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen().catch(() => { /* ditolak browser */ });
+};
+if (!document.documentElement.requestFullscreen) $('full').hidden = true;
+$('pauseBtn').onclick = openPause; $('resume').onclick = resume; $('again').onclick = again; $('next').onclick = keBagan;
 $('cal').onclick = $('cal2').onclick = recalibrate; $('calFull').onclick = fullCalibrate; $('hand').onchange = recalibrate; $('full').onclick = fullscreen;
 $('quit').onclick = $('quit2').onclick = $('cancel').onclick = () => fail('');
 $('sound').onchange = () => snd.setSound($('sound').checked);
 $('spd').onchange = () => { if (role && role !== 'guest') S.ts = +$('spd').value; };
 $('lvl').onchange = () => { if (cpu && cpu.p.id === 'cepat') cpu.p = quick(+$('lvl').value); };
 $('ctrl').onchange = () => { $('pip').style.display = mouseCtl() || !poseStat.ready ? 'none' : 'block'; localStorage.setItem('telapak-ctrl', $('ctrl').value); };
-$('ctrl').value = localStorage.getItem('telapak-ctrl') || 'kamera';
+// bawaan: kamera di laptop, sentuh di HP dan tablet (berdiri 2 meter dari layar HP tidak praktis)
+$('ctrl').value = localStorage.getItem('telapak-ctrl') || (matchMedia('(pointer: coarse)').matches ? 'mouse' : 'kamera');
+// Setelan lain diingat di perangkat ini. Yang disimpan nilai elemen formulirnya; nilai yang sudah tidak ada pilihannya diabaikan.
+const SETKEY = 'telapak-set', SETEL = ['name', 'assist', 'lvl', 'win', 'spd', 'hand', 'acc', 'smooth', 'headpov', 'pitch', 'replay', 'sound', 'broker'];
+const nilaiSet = e => e.type === 'checkbox' ? e.checked : e.value;
+try {
+  const d = JSON.parse(localStorage.getItem(SETKEY)) || {};
+  for (const id of SETEL) {
+    const e = $(id), v = d[id]; if (v === undefined) continue;
+    if (e.type === 'checkbox') e.checked = !!v; else if (e.tagName !== 'SELECT' || [...e.options].some(o => o.value === String(v))) e.value = v;
+  }
+} catch { /* data rusak: pakai bawaan */ }
+const simpanSet = () => { try { localStorage.setItem(SETKEY, JSON.stringify(Object.fromEntries(SETEL.map(id => [id, nilaiSet($(id))])))); } catch { /* tetap berlaku sampai halaman ditutup */ } };
+for (const id of SETEL) $(id).addEventListener('change', simpanSet);
+snd.setSound($('sound').checked);
 addEventListener('keydown', e => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,select,button,summary')) return;
   const k = e.key.toLowerCase();
@@ -364,7 +456,10 @@ addEventListener('pointermove', e => {
   mouse.x = clamp(h.x, -1.3, 1.3); mouse.y = clamp(h.y, -.1, 1.3);
 });
 addEventListener('wheel', e => { if (screenNow === 'main') mouse.z = clamp(mouse.z - Math.sign(e.deltaY) * .1); }, {passive: true});
-cv.addEventListener('pointerdown', () => { if (replay) replay = null; });
+// Mouse atau sentuh: klik/ketuk saat giliran servis = lempar bola sekarang (tanpa klik, bola dilempar sendiri setelah jeda)
+let lemparKlik = false;
+const SENTUH = matchMedia('(pointer: coarse)').matches;
+cv.addEventListener('pointerdown', () => { if (replay) replay = null; else if (mouseCtl() && screenNow === 'main') lemparKlik = true; });
 
 // ---------- umpan balik ----------
 const fx = {hits: 0, bounces: 0, smashes: 0, pts: 0, my: -1, op: -1, cords: 0, edges: 0, lets: 0, shotAt: 0};
@@ -436,7 +531,8 @@ function hud() {
   const serving = S.ph === 'serve' || S.ph === 'play';
   $('nmL').classList.toggle('srv', serving && S.srv === me && !lat); $('nmR').classList.toggle('srv', serving && S.srv !== me && !lat);
   const deuce = Math.min(S.sl, S.sr) >= S.win - 1;
-  setText('goal', lat ? 'Latihan: kiri = bola masuk, kanan = gagal' : deuce ? 'Deuce: menang dengan selisih 2' : `Sampai ${S.win} poin`);
+  const babak = kar && !kar.latih ? `${KEJUARAAN[kar.k].nama} · ${BABAK[kar.babak]}${kar.perlu > 1 ? ` · gim ${kar.seri[0]}–${kar.seri[1]}` : ''} · ` : kar ? 'Latih tanding · ' : '';
+  setText('goal', lat ? 'Latihan: kiri = bola masuk, kanan = gagal' : babak + (deuce ? 'Deuce: menang dengan selisih 2' : `Sampai ${S.win} poin`));
   setText('rally', S.rally >= 2 && S.ph !== 'over' ? `Reli ${S.rally}` : '');
   $('pip').classList.toggle('kanan', trackers[0].hand === 'L' && !duo);
 
@@ -447,7 +543,7 @@ function hud() {
     else if (S.paused) msg = 'Jeda';
     else if (conn && performance.now() - rxT > 2000) msg = 'Menunggu lawan…';
     else if (S.ph === 'wait') msg = 'Menunggu lawan siap…';
-    else if (S.ph === 'serve') msg = lat ? '' : duo ? (S.srv === 'h' ? 'Servis: pemain kiri' : 'Servis: pemain kanan') : S.srv === me ? (S.arcade ? 'Servis: pukul bola' : S.toss || gToss ? 'Servis: pukul saat bola turun' : S.hold ? (S.t > 0 ? 'Servis: pegang bola di tangan bebas, depan dada' : S.t > -2.5 ? 'Servis: lempar bola ke atas dengan tangan bebas' : 'Servis: angkat tangan bebas lebih cepat') : 'Servis: bola akan dilempar') : 'Lawan servis';
+    else if (S.ph === 'serve') msg = lat ? '' : duo ? (S.srv === 'h' ? 'Servis: pemain kiri' : 'Servis: pemain kanan') : S.srv === me ? (S.toss || gToss ? (S.arcade ? 'Servis: pukul bola' : 'Servis: pukul saat bola turun') : S.hold ? (S.t > 0 ? 'Servis: pegang bola di tangan bebas, depan dada' : S.t > -2.5 ? 'Servis: lempar bola ke atas dengan tangan bebas' : 'Servis: angkat tangan bebas lebih cepat') : mouseCtl() ? (SENTUH ? 'Servis: ketuk layar untuk melempar bola' : 'Servis: klik untuk melempar bola') : 'Servis: bola akan dilempar') : 'Lawan servis';
     else if (S.ph === 'point' && S.why === 'let') msg = 'Let: servis menyentuh net, diulang';
     else if (S.ph === 'point') {
       const why = S.why === 'miss' ? (S.miss && S.miss.side === me && !duo ? missText(S.miss) : '') : WHY[S.why] + (S.last === me && !duo && CAUSE[S.cause] && ['net', 'out', 'wide', 'own'].includes(S.why) ? ', ' + CAUSE[S.cause] : '');
@@ -485,16 +581,34 @@ function showResult() {
   setText('resT', duo ? (win ? S.nh : S.ng) + ' menang!' : ((win ? (guest ? S.ng : S.nh) : (guest ? S.nh : S.ng)) || (win ? 'Kamu' : 'Lawan')) + ' menang!');
   setText('resS', `${my} : ${op}`); setText('resR', `${S.best} pukulan`);
   setText('resD', `${Math.floor(S.dur / 60)} menit ${Math.floor(S.dur % 60)} detik`);
-  let next = '';
-  if (karierIdx !== null && win) {
-    if (karierIdx === prog.karier) prog.karier = Math.min(karierIdx + 1, LAWAN.length);
-    next = karierIdx + 1 < LAWAN.length ? `Lawan berikutnya terbuka: ${LAWAN[karierIdx + 1].nama}.` : 'Semua lawan karier sudah kamu kalahkan!';
-  }
-  if (karierIdx !== null && !win && LAWAN[karierIdx].kelemahan) next = 'Kelemahan ' + LAWAN[karierIdx].nama + ': ' + LAWAN[karierIdx].kelemahan.toLowerCase() + '.';
-  setText('resNext', next); $('next').hidden = !(karierIdx !== null && win && karierIdx + 1 < LAWAN.length);
+  let next = '', judul = '';
   const d = {main: 1, detik: S.dur};
   if (duo) d.berdua = 1;
-  else { if (win) d.menang = 1; if (win && op === 0) d.bersih = 1; if (net()) d.duel = 1; if (karierIdx === LAWAN.length - 1 && win) d.juara = true; }
+  else { if (win) d.menang = 1; if (win && op === 0) d.bersih = 1; if (net()) d.duel = 1; }
+  $('again').hidden = false; $('next').hidden = true; $('again').firstChild.textContent = 'Main lagi';
+  if (kar) {
+    const o = lawan(kar.id), lemah = `Kelemahan ${o.nama}: ${o.kelemahan.toLowerCase()}.`;
+    kj.kenal[o.id] = 1;
+    if (kar.latih) { if (!win) next = lemah; }
+    else {
+      kar.seri[win ? 0 : 1]++;
+      const K = KEJUARAAN[kar.k], t = kj.t[kar.k], r = babakKini(t), lolos = kar.seri[0] > kar.seri[1];
+      if (Math.max(...kar.seri) < kar.perlu) { // final: masih ada gim berikutnya
+        next = `Final, gim ${kar.seri[0]} – ${kar.seri[1]}. Yang lebih dulu menang ${kar.perlu} gim jadi juara.`; $('again').firstChild.textContent = 'Gim berikutnya';
+      } else {
+        catat(t, lolos, kar.perlu > 1 ? kar.seri.slice() : [my, op], S.win); kar.selesai = true;
+        if (t.juara) {
+          kj.piala[kar.k]++; kj.buka = Math.max(kj.buka, Math.min(kar.k + 1, KEJUARAAN.length - 1));
+          judul = 'Juara ' + K.nama + '!'; d.piala = 1; d[['juara', 'juaraKota', 'juaraNas'][kar.k]] = true;
+          next = kar.k + 1 < KEJUARAAN.length ? `Pialanya milikmu. ${KEJUARAAN[kar.k + 1].nama} sudah terbuka.` : 'Kamu juara nasional. Tidak ada lagi yang lebih tinggi dari ini!';
+        } else if (lolos) next = `Kamu lolos ke ${BABAK[r + 1].toLowerCase()}. Lawan berikutnya: ${lawanKini(t).nama}.`;
+        else next = `Kamu gugur di ${BABAK[r].toLowerCase()}. ${lemah}`;
+        $('again').hidden = true; $('next').hidden = false; $('next').className = 'utama';
+      }
+    }
+  }
+  if (judul) setText('resT', judul);
+  setText('resNext', next);
   progress(d);
   if (win || duo) { snd.sCrowd(true); view.cheer(3); }
   go('result');
@@ -566,6 +680,7 @@ function tick(now) {
       const me = ownSide(), hs = handServe(me, aspect, eye[me] || ZERO, now);
       if (hs) { S.hold = true; if (hs.pos) { S.bx = hs.pos.x; S.by = hs.pos.y; } if (hs.v) { toss(S, hs.v, true); tossBuf.length = 0; } }
       else if (S.ph === 'serve' && S.srv === me && !S.toss) S.hold = false;
+      if (lemparKlik && S.ph === 'serve' && S.srv === me && !S.toss && !S.hold && S.t < 1.2) S.t = Math.min(S.t, TOSS_ANC); // langsung ke ancang-ancang lemparan
     }
     if (cpu) cpu.think(S, dt);
     if (tut) tutTick(dt, own.h); // sebelum measureSwing: tutTick membaca posisi bat frame sebelumnya
@@ -602,6 +717,7 @@ function tick(now) {
       if (S.toss) gToss.seen = true;
       if (gToss.seen && !S.toss || S.ph !== 'serve' || GB.by < TY - .4) gToss = null;
     }
+    if (lemparKlik && S.ph === 'serve' && S.srv === 'g' && !S.toss && !gToss && S.t < 1.2) send({t: 'toss', id: ++tossId, x: S.bx, y: S.by, v: TOSS_V}, 3); // tamu mouse: minta host melempar sekarang
     const hs = handServe('g', aspect, eye.g, now);
     if (hs && hs.pos && !gToss) { GB.bx = hs.pos.x; GB.by = hs.pos.y; GB.vy = 0; }
     if (hs && hs.v && !gToss) {
@@ -612,6 +728,7 @@ function tick(now) {
     send({t: 'p', n: ++txN, ...own.g, h: myHand(), ex: eye.g.x, ey: eye.g.y, hold: hs || gToss ? (hs && hs.pos && !gToss ? [GB.bx, GB.by] : 1) : null}); // 1 = masih menahan, posisi tak berubah
     if (now - lastPose > 1000) { lastPose = now; send({t: 'ping', c: now}); }
   }
+  lemparKlik = false;
   if (role === 'host' && conn && conn.open) send({t: 's', n: ++txN, s: S});
 
   // gambar
@@ -630,7 +747,7 @@ function tick(now) {
   }
   const views = replay || DBG && (DBG.tv || DBG.cam) ? [{side: 'tv', x: 0, y: 0, w: 1, h: 1}] : duo ? [{side: 'h', x: 0, y: 0, w: .5, h: 1}, {side: 'g', x: .5, y: 0, w: .5, h: 1}] : [{side: ownSide(), x: 0, y: 0, w: 1, h: 1}];
   view.draw({D, bats, views, hands: duo ? {h: S.hh, g: S.gh} : {h: S.hh, g: S.gh, [ownSide()]: myHand()},
-    eyes: replay ? {h: ZERO, g: ZERO} : {h: {x: S.hex, y: S.hey}, g: {x: S.gex, y: S.gey}, ...eye}, inGame: !!role && screenNow !== 'wait', dt, reduced: reduced.matches, anim: {g: role === 'cpu'}, kamera: DBG && DBG.cam, kam: KAM});
+    eyes: replay ? {h: ZERO, g: ZERO} : {h: {x: S.hex, y: S.hey}, g: {x: S.gex, y: S.gey}, ...eye}, inGame: !!role && screenNow !== 'wait', dt, reduced: reduced.matches, anim: {g: role === 'cpu'}, sifat: {g: cpu && cpu.p.sifat}, kamera: DBG && DBG.cam, kam: KAM});
   hud();
   snd.ambience(!!role && screenNow === 'main' && !S.paused, S.ph === 'play' ? S.rally / 8 : 0);
   drawPip();
@@ -674,5 +791,5 @@ $('gfx').value = GFX[localStorage.getItem('telapak-gfx')] ? localStorage.getItem
 const applyGfx = () => { view.setQuality($('gfx').value); setText('gfxK', GFX[$('gfx').value]); localStorage.setItem('telapak-gfx', $('gfx').value); };
 $('gfx').addEventListener('change', applyGfx); applyGfx();
 document.querySelectorAll('select.seg').forEach(segmen);
-menuHighlight(); ringkas();
+menuHighlight(); ringkas(); ringkasKarier();
 requestAnimationFrame(tick);
