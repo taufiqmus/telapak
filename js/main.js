@@ -26,7 +26,7 @@ const sp = {h: {s: 0, vy: 0, vx: 0}, g: {s: 0, vy: 0, vx: 0}}; // kecepatan ayun
 const prevBat = {h: null, g: null};
 const oppShown = {x: 0, y: 1, z: -1.5, r: 0, p: 0}; // bat lawan jaringan, dihaluskan supaya tidak patah-patah
 // tamu: bola prediksi lokal + pukulan yang menunggu konfirmasi host
-const GB = {bx: 0, by: 1, bz: 0, vx: 0, vy: 0, vz: 0, w: 0};
+const GB = {bx: 0, by: 1, bz: 0, vx: 0, vy: 0, vz: 0, w: 0, ws: 0};
 let pend = null, hitId = 0, lastHitId = -1, prevS = null, lastEnd = null;
 let gToss = null, tossId = 0, lastTossId = -1; // tamu: lemparan servis sendiri yang belum dikonfirmasi host
 // tayangan ulang
@@ -524,7 +524,7 @@ function measureSwing(dt) { // kecepatan ayun untuk kekuatan pukulan dan spin
   }
 }
 function setBat(side, b) { if (side === 'h') Object.assign(S, {hx: b.x, hy: b.y, hz: b.z, hr: b.r, hp: b.p}); else Object.assign(S, {gx: b.x, gy: b.y, gz: b.z, gr: b.r, gp: b.p}); }
-const snapBall = () => ({bx: S.bx, by: S.by, bz: S.bz, vx: S.vx, vz: S.vz, w: S.w, ph: S.ph, bn: S.bn, tx: S.tx, tz: S.tz, last: S.last, hits: S.hits, smashes: S.smashes});
+const snapBall = () => ({bx: S.bx, by: S.by, bz: S.bz, vx: S.vx, vy: S.vy, vz: S.vz, w: S.w, wl: S.wl, ws: S.ws, srv: S.srv, sl: S.sl, sr: S.sr, nh: S.nh, ng: S.ng, ph: S.ph, bn: S.bn, tx: S.tx, tz: S.tz, last: S.last, hits: S.hits, smashes: S.smashes});
 
 let prev = performance.now(), nDraw = 0, tFps = performance.now(), lastPose = 0;
 function tick(now) {
@@ -544,7 +544,8 @@ function tick(now) {
   if (conn && now - rxT > 30000) fail('Lawan tidak merespons. Buat room baru atau gabung lagi.');
   const local = role === 'cpu' || role === 'duo' || (role === 'host' && conn);
   if (local && !S.paused && !stale && !calMsg && !replay) {
-    const as = +$('assist').value; S.arcade = !tut && as < 0; S.err = tut ? 0 : Math.max(0, as); // -1 = arkade S.errG = S.mode === 'latihan' ? 0 : S.err; // mesin latihan selalu rapi; komputer kena galat kontak yang sama dengan pemain
+    const as = +$('assist').value; S.arcade = !tut && as < 0; S.err = tut ? 0 : Math.max(0, as); // -1 = arkade
+    S.errG = S.mode === 'latihan' ? 0 : S.err; // mesin latihan selalu rapi; komputer kena galat kontak yang sama dengan pemain
     for (const side in own) { setBat(side, own[side]); S[side + 'ex'] = eye[side].x; S[side + 'ey'] = eye[side].y; }
     if (duo) { S.hh = trackers[0].hand; S.gh = trackers[1].hand; } else S.hh = myHand(); // komputer: tangan kanan dari newState
     if (!duo) { // servis pemain laptop ini: bola di tangan bebas sampai dilempar
@@ -614,7 +615,7 @@ function tick(now) {
   }
   const views = replay ? [{side: 'tv', x: 0, y: 0, w: 1, h: 1}] : duo ? [{side: 'h', x: 0, y: 0, w: .5, h: 1}, {side: 'g', x: .5, y: 0, w: .5, h: 1}] : [{side: ownSide(), x: 0, y: 0, w: 1, h: 1}];
   view.draw({D, bats, views, hands: duo ? {h: S.hh, g: S.gh} : {h: S.hh, g: S.gh, [ownSide()]: myHand()},
-    eyes: replay ? {h: ZERO, g: ZERO} : {h: {x: S.hex, y: S.hey}, g: {x: S.gex, y: S.gey}, ...eye}, inGame: !!role && screenNow !== 'wait', dt, reduced: reduced.matches});
+    eyes: replay ? {h: ZERO, g: ZERO} : {h: {x: S.hex, y: S.hey}, g: {x: S.gex, y: S.gey}, ...eye}, inGame: !!role && screenNow !== 'wait', dt, reduced: reduced.matches, anim: {g: role === 'cpu'}});
   hud();
   drawPip();
 
