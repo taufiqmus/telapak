@@ -3,7 +3,7 @@
 // Tingkat grafis bisa diganti saat main (setQuality): yang berubah resolusi, bayangan, kabut cahaya, dan pasca-proses.
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
 import {TL, TW, TY, BR, BIG, EYE_Y, EYE_Z, LOOK_Y, LOOK_Z, FOV, clamp, backhand} from './physics.js';
-import {buatMeja, buatBola, buatBat, canvasTex} from './alat.js';
+import {buatMeja, buatBola, buatBat, jarakBat, canvasTex} from './alat.js';
 import {buatArena} from './arena.js';
 import {muatTokoh} from './tokoh.js';
 import {Gerak} from './gerak.js';
@@ -81,7 +81,7 @@ export function createScene(cv) {
       for (const o of [t, a]) { redam(o.g); o.g.visible = false; scene.add(o.g); }
       for (const m of Object.values(a.meshes)) m.castShadow = false;
       a.g.scale.setScalar(BIG); // lengan orang pertama digambar BIG kali, sama dengan bat dan bola: proporsinya pas dan jangkauannya cukup
-      tokoh[k] = {t, a, G: new Gerak(t), GA: new Gerak(a)};
+      tokoh[k] = {t, a, G: new Gerak(t, {skala: SKALA_TP, sdf: jarakBat}), GA: new Gerak(a, {skala: 1, sdf: jarakBat})}; // lengan orang pertama dan batnya sama-sama BIG kali
     } catch (e) { console.warn('Tokoh gagal dimuat: ' + id, e); if (lookId[k] === id) lookId[k] = null; }
   }
   setLook('h', 'pemain'); setLook('g', 'tamu');

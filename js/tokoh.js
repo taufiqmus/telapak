@@ -121,6 +121,8 @@ export class Rangka {
   pangkal(i) { const p = this.induk[i]; return this.lepas[i] ? this.X[i] : this.X[i].subVectors(this.kepala[i], this.kepala[p]).applyQuaternion(this.Q[p]).add(this.X[p]); }
   // lepaskan tulang i dari induknya dan taruh pangkalnya di titik dunia p (lengan orang pertama: bahu mengikuti kamera, bukan badan)
   taruh(i, p) { const k = this.induk[i]; this.lepas[i] = 1; this.X[i].copy(p); this.bones[i].position.copy(p).sub(this.X[k]).applyQuaternion(_q.copy(this.Q[k]).invert()); }
+  // tempelkan lagi tulang yang pernah dilepas ke induknya
+  lekat(i) { if (this.lepas[i]) { this.lepas[i] = 0; this.bones[i].position.subVectors(this.kepala[i], this.kepala[this.induk[i]]); } }
   set(i, q) { this.pangkal(i); this.Q[i].copy(q); this.diset[i] = 1; }
   // titik dunia dari titik pose diam p yang ikut tulang i
   titik(i, p, out) { return out.subVectors(p, this.kepala[i]).applyQuaternion(this.Q[i]).add(this.X[i]); }
