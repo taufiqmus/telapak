@@ -117,30 +117,36 @@ export function createScene(cv) {
   let shake = 0, cheer = 0, waktu = 0, hitsLalu = -1, vyLalu = 0, iPantul = 0;
   const bh = {h: false, g: false}, balik = {h: 0, g: 0}; // forehand/backhand per sisi (disimpan di sini supaya tayangan ulang juga benar) dan putaran bat yang dihaluskan
   const ayun = {h: {u: 9, daya: 0, top: 0}, g: {u: 9, daya: 0, top: 0}}; // ayunan lawan komputer: waktu sejak pukulan terakhir
-  const P = {gp: V3(), bu: V3(), bn: V3(), look: V3(), sh: V3(), sh2: V3(), bola: V3(), a: V3(), b: V3(), c: V3(), tgt: V3()}, Qb = new THREE.Quaternion(), camPos = V3();
+  const P = {gp: V3(), bu: V3(), bn: V3(), kam: V3(), look: V3(), sh: V3(), sh2: V3(), bola: V3(), a: V3(), b: V3(), c: V3(), tgt: V3()}, Qb = new THREE.Quaternion(), camPos = V3();
   const AY = new THREE.Vector3(0, 1, 0), AX = new THREE.Vector3(1, 0, 0);
-  const Qfh = new THREE.Quaternion(), Qbh = new THREE.Quaternion(), QB = {h: {tp: new THREE.Quaternion(), fp: new THREE.Quaternion()}, g: {tp: new THREE.Quaternion(), fp: new THREE.Quaternion()}}; // arah bat per sisi: di tangan tokoh utuh dan di orang pertama
+  const QB = {h: {tp: new THREE.Quaternion(), fp: new THREE.Quaternion()}, g: {tp: new THREE.Quaternion(), fp: new THREE.Quaternion()}}; // arah bat per sisi: di tangan tokoh utuh dan di orang pertama
 
-  // Arah bat yang alami. Kerangka pemain: luar (ke sisi tangan pemukul), atas, maju (ke net).
-  // a: ujung bilah miring dari tegak ke arah luar (forehand) atau ke dalam (backhand); c: bilah menutup (condong ke net); y: muka bilah berputar ke dalam.
-  // Forehand: karet merah (telapak) menghadap net. Backhand: punggung tangan menghadap net.
-  const _o = V3(), _f = V3(), _nf = V3(), _eu = V3(), _bu = V3(), _bn = V3(), _x = V3(), _mb = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
-  function arahBat(s, hs, fh, a, c, y, out) {
-    _o.set(s * hs * Math.cos(y), 0, -s * Math.sin(y)); _f.set(-s * hs * Math.sin(y), 0, -s * Math.cos(y)); // luar dan maju setelah diputar y
-    _nf.copy(_f).multiplyScalar(Math.cos(c)).addScaledVector(UP, -Math.sin(c)); _eu.copy(UP).multiplyScalar(Math.cos(c)).addScaledVector(_f, Math.sin(c));
-    _bu.copy(_eu).multiplyScalar(Math.cos(a)).addScaledVector(_o, (fh ? 1 : -1) * Math.sin(a));
-    _bn.copy(_nf); if (!fh) _bn.negate();
-    _x.crossVectors(_bu, _bn);
-    return out.setFromRotationMatrix(_mb.makeBasis(_x, _bu, _bn));
+  // Arah muka bilah. Yang ditentukan di sini hanya ke mana karet forehand (= telapak tangan) menghadap; ke mana ujung bilah menunjuk
+  // ditentukan oleh lengan (gerak.js), jadi bat selalu dipegang dengan sikap yang bisa dilakukan manusia.
+  // t: 0 = forehand (telapak menghadap net) .. 1 = backhand (punggung tangan menghadap net). Di antaranya bilah berputar mengelilingi sumbu tegak
+  // lewat posisi jabat tangan (telapak menghadap ke dalam), seperti pemain memutar lengan bawahnya. c: bilah menutup; y: muka berputar ke dalam.
+  function muka(s, hs, t, c, y, out) {
+    const th = y + t * Math.PI, cc = Math.cos(c), ch = Math.cos(th), sh = Math.sin(th);
+    return out.set(-s * hs * sh * cc, -Math.sin(c) * Math.cos(t * Math.PI), -s * ch * cc).normalize();
+  }
+  const _x = V3(), _e1 = V3(), _mb = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
+  // orientasi bat dari arah bilah bu (gagang -> ujung) dan arah muka bn; bu kosong = tegak (tokoh belum dimuat)
+  function arahBat(bu, bn, out) {
+    if (!bu) bu = _e1.copy(UP).addScaledVector(bn, -bn.y).normalize();
+    return out.setFromRotationMatrix(_mb.makeBasis(_x.crossVectors(bu, bn), bu, bn));
   }
   // Ayunan untuk bat yang digerakkan komputer: fase -1 (ancang-ancang penuh) .. 0 (kontak) .. +1 (lanjutan ayunan).
   // Tepat saat kontak geserannya nol, jadi posisi bat yang terlihat sama dengan posisi yang dinilai fisika.
-  // [luar, atas, maju, a, c, y] untuk ancang-ancang dan lanjutan, forehand dan backhand; dorong = pukulan backspin (ayun ke depan-bawah, bilah membuka)
+  // [luar, atas, maju, c, y] untuk ancang-ancang dan lanjutan, forehand dan backhand; dorong = pukulan backspin (ayun ke depan-bawah, bilah membuka).
+  // Putaran badan, pindah berat badan, dan arah ujung bilah selama ayunan dihitung gerak.js dari fase yang sama.
   const AYUN = {
-    fh: {anc: [.2, -.15, -.32, .5, .22, -.55], lanjut: [-.34, .3, .14, -.95, .45, .75], dorong: [-.1, -.1, .26, -.1, -.5, .2]},
-    bh: {anc: [-.12, -.09, -.2, .4, .2, -.3], lanjut: [.24, .17, .2, -.75, .25, .4], dorong: [.1, -.08, .24, -.15, -.45, .1]}
+    fh: {anc: [.22, -.17, -.34, .2, -.5], lanjut: [-.36, .32, .14, .45, .7], dorong: [-.1, -.1, .26, -.5, .2]},
+    bh: {anc: [-.14, -.1, -.2, .2, -.3], lanjut: [.26, .18, .2, .25, .4], dorong: [.1, -.08, .24, -.45, .1]}
   };
-  const gaya = [0, 0, 0, 0, 0, 0]; let tKontak = 9; // detik dari/ke kontak, diisi faseAyun
+  // tepi bawah layar orang pertama: normal bidangnya (menunjuk ke dalam layar), per sisi. Bahu pemain ada di bawah bidang ini
+  const bawahLayar = s => { const dy = LOOK_Y - EYE_Y, dz = s * (LOOK_Z - EYE_Z), n = Math.hypot(dy, dz), h = FOV * Math.PI / 360; return new THREE.Vector3(0, -dz * s / n * Math.cos(h) + dy / n * Math.sin(h), s * dy / n * Math.cos(h) + dz / n * Math.sin(h)); };
+  const BAWAH = {h: bawahLayar(1), g: bawahLayar(-1)};
+  const gaya = [0, 0, 0, 0, 0]; let tKontak = 9; // detik dari/ke kontak, diisi faseAyun
   function faseAyun(k, D, b) {
     const s = k === 'h' ? 1 : -1, A = ayun[k];
     if (D.ph === 'play' && D.last && D.last !== k && D.vz * s > .5) { // bola datang: waktu ke kontak
@@ -153,6 +159,7 @@ export function createScene(cv) {
 
   const api = {
     setQuality,
+    get tokoh() { return tokoh; }, // untuk uji otomatis
     setLook, // setLook(sisi, id tokoh): pemain, tamu, cepat, mesin, rina, bayu, dimas, sari, juara
     get quality() { return quality; },
     burst(p, color, n = 16, speed = 1.6) {
@@ -219,38 +226,39 @@ export function createScene(cv) {
         A.u += dt;
         bh[k] = backhand(k, b.x, F.hands[k], bh[k]);
         balik[k] += ((bh[k] ? 1 : 0) - balik[k]) * ease(pdt, 14);
-        const tg = clamp((b.y - .8) / .55), roll = s * hs * b.r, tutup = s * b.p; // tinggi bat 0..1, roll ke arah luar, bilah menutup
+        const roll = s * hs * b.r, tutup = s * b.p; // roll ke arah luar, bilah menutup
         // ayunan (hanya bat yang digerakkan komputer)
-        gaya.fill(0);
+        gaya.fill(0); let fs = 0;
         if (F.anim && F.anim[k]) {
-          const fs = faseAyun(k, D, b), G = AYUN[bh[k] ? 'bh' : 'fh'], dorong = fs > 0 && A.top < -.25;
+          fs = faseAyun(k, D, b);
+          const G = AYUN[bh[k] ? 'bh' : 'fh'], dorong = fs > 0 && A.top < -.25;
           const src = fs < 0 ? G.anc : dorong ? G.dorong : G.lanjut, kuat = Math.abs(fs) * (fs < 0 ? .85 : .55 + .5 * A.daya);
-          for (let i = 0; i < 6; i++) gaya[i] = src[i] * kuat;
+          for (let i = 0; i < 5; i++) gaya[i] = src[i] * kuat;
           gaya[2] += .16 * Math.exp(-((tKontak / .08) ** 2)); // fisika menilai kena saat bola masih ~20 cm di depan bat: di sekitar kontak bat tampil maju menyambut bola
           if (fs > 0 && !dorong) gaya[1] += .1 * fs * Math.max(0, A.top); // topspin: lanjutan lebih tinggi
+          fs *= fs < 0 ? .85 : .55 + .5 * A.daya;
         }
         m.position.set(b.x + s * hs * gaya[0], b.y + gaya[1], b.z - s * gaya[2]);
-        // tokoh utuh: bilah miring ke luar (forehand) atau ke dalam (backhand), makin rebah untuk bola rendah. Roll pemain hanya sedikit terlihat.
-        arahBat(s, hs, true, lerp(1.55, .45, tg) + .4 * roll + gaya[3], .2 + tutup + gaya[4], .25 + gaya[5], Qfh);
-        arahBat(s, hs, false, lerp(1.3, .35, tg) - .4 * roll + gaya[3], .12 + tutup + gaya[4], -.1 + gaya[5], Qbh);
-        QB[k].tp.copy(Qfh).slerp(Qbh, halus(balik[k]));
-        // orang pertama: lengan datang dari bawah layar, jadi bilah forehand condong ke dalam (ke arah jempol), backhand hampir tegak
-        arahBat(s, hs, true, -.6 + roll, tutup, 0, Qfh); arahBat(s, hs, false, -.08 - roll, tutup, 0, Qbh);
-        QB[k].fp.copy(Qfh).slerp(Qbh, halus(balik[k]));
+        const tb = halus(balik[k]), hn = hs === 1 ? 'R' : 'L';
         m.visible = F.inGame || !!T;
-        if (!T) continue;
         const servis = live && D.ph === 'serve' && D.srv === k, pegang = servis && !D.toss;
         if (live) P.look.set(D.bx, by, D.bz); else P.look.set(0, 1.45, -s * 2.2); // di luar reli: menatap lawan
-        // genggaman: titik di gagang, arah gagang -> bilah, dan arah telapak (= karet forehand)
-        P.bu.set(0, 1, 0).applyQuaternion(QB[k].tp); P.bn.set(0, 0, 1).applyQuaternion(QB[k].tp);
-        P.gp.copy(m.position).addScaledVector(P.bu, -(GENGGAM - .072 + .072 * SKALA_TP));
-        T.G.pose({s, hs, gp: P.gp, bu: P.bu, bn: P.bn, bh: bh[k], e, look: P.look, play: D.ph === 'play', dt: pdt,
-          bola: servis ? {pos: P.bola.set(D.bx, by, D.bz), r: BR * BIG, pegang, lempar: !pegang} : null, menang: menang(k)});
-        bayangKaki[k].position.set(T.G.st.x, .012, T.G.st.z);
-        // orang pertama: lengan digambar BIG kali (sama dengan bat dan bola), jadi semua titik dibagi BIG sebelum dipose
-        P.bu.set(0, 1, 0).applyQuaternion(QB[k].fp); P.bn.set(0, 0, 1).applyQuaternion(QB[k].fp);
-        P.gp.copy(m.position).addScaledVector(P.bu, -GENGGAM * BIG).divideScalar(BIG);
-        T.GA.poseLengan({s, hs, gp: P.gp, bu: P.bu, bn: P.bn, dt: pdt, bebas: pegang ? {pos: P.b.copy(P.bola).divideScalar(BIG), r: BR} : null});
+        // tokoh utuh: muka bilah sedikit menutup dan berputar ke dalam (forehand) atau ke luar (backhand); ujung bilah ikut lengan.
+        // Roll pemain memutar bilah di genggaman: sedikit saja di tokoh utuh
+        const tbT = T ? T.G.balikBadan(m.position, s, hs, tb, pdt) : tb; // putaran tangan tokoh utuh mengikuti letak badannya
+        muka(s, hs, tbT, clamp(lerp(.2, .12, tbT) + tutup + gaya[3], -1.1, 1.1), lerp(.55, -.35, tbT) + gaya[4], P.bn);
+        if (T) {
+          T.G.pose({s, hs, pusat: m.position, bn: P.bn, jarak: GENGGAM - .072 + .072 * SKALA_TP, geser: .4 * roll * s * hs * P.bn.z, bh: bh[k], balik: tbT, ayun: fs, e, look: P.look,
+            play: D.ph === 'play', dt: pdt, bola: servis ? {pos: P.bola.set(D.bx, by, D.bz), r: BR * BIG, pegang, lempar: !pegang} : null, menang: menang(k)});
+          bayangKaki[k].position.set(T.G.st.x, .012, T.G.st.z);
+        }
+        arahBat(T && T.G.bu[hn], P.bn, QB[k].tp);
+        // orang pertama: lengan digambar BIG kali (sama dengan bat dan bola), jadi semua titik dibagi BIG sebelum dipose. Bahu ada di bawah kamera
+        muka(s, hs, tb, clamp(tutup, -1.1, 1.1), lerp(.15, -.1, tb), P.bn);
+        if (T) T.GA.poseLengan({s, hs, pusat: P.gp.copy(m.position).divideScalar(BIG), bn: P.bn, jarak: GENGGAM, geser: .7 * roll * s * hs * P.bn.z, balik: tb,
+          kam: P.kam.set(s * e.x, EYE_Y + e.y, s * EYE_Z).divideScalar(BIG), bawah: BAWAH[k], dt: pdt, bebas: pegang ? {pos: P.b.copy(P.bola.set(D.bx, by, D.bz)).divideScalar(BIG), r: BR} : null});
+        arahBat(T && T.GA.bu[hn], P.bn, QB[k].fp);
+        if (!T) continue;
         T.a.meshes['kulit.' + (hs === 1 ? 'L' : 'R')].visible = pegang;
       }
 

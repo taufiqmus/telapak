@@ -653,7 +653,7 @@ function drawPip() {
 // Ekspor catatan near-miss untuk menyetel hitbox: ketik telapakLog() di konsol.
 const REKAM = new URLSearchParams(location.search).has('rekam') ? (window.telapakRekam = []) : null;
 window.telapakLog =() => { const L = store.readLog(); console.table(L.slice(-20)); return JSON.stringify(L); };
-const DBG = new URLSearchParams(location.search).has('debug') ? (window.__telapak = {get S() { return S; }, get replay() { return replay; }, prog, tv: false, cam: null, bats: null}) : null; // untuk uji otomatis; tv = paksa kamera siaran, cam = {p, l, fov} kamera bebas, bats = {h, g} paksa posisi bat
+const DBG = new URLSearchParams(location.search).has('debug') ? (window.__telapak = {get S() { return S; }, get replay() { return replay; }, get view() { return view; }, prog, tv: false, cam: null, bats: null}) : null; // untuk uji otomatis; tv = paksa kamera siaran, cam = {p, l, fov} kamera bebas, bats = {h, g} paksa posisi bat
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* tanpa offline pun game tetap jalan */ });
 // tingkat grafis: berlaku langsung, tersimpan di laptop ini
 const GFX = {rendah: 'Paling ringan: tanpa bayangan, resolusi rendah. Pilih ini bila FPS pose turun.', sedang: 'Tampilan standar dengan bayangan lembut, ringan untuk kebanyakan laptop.',
